@@ -1,131 +1,117 @@
-# Legal Aid Consultant — Starter Project
+# Rahnuma Legal Guidance
 
-A small starter for your FYP:
-- React + Vite + CSS frontend
-- FastAPI backend
-- PostgreSQL database
-- Health and database connection status shown in the landing screen
-
-This starter intentionally does **not** implement RAG yet. First we verify that frontend → backend → PostgreSQL works.
+Rahnuma is a multilingual citizen legal-aid assistant for general information
+about Pakistan law. The existing Vite/React UI is connected to a FastAPI API,
+Supabase Auth, and Supabase Postgres. RAG, document ingestion, embeddings, and
+vector search are intentionally out of scope. The assistant does not provide
+verified legal citations.
 
 ## Requirements
-- Python 3.12 recommended
-- Node.js LTS
-- PostgreSQL
-- Git
 
-## 1. Configure PostgreSQL
+- Python 3.12 or 3.13
+- Node.js LTS and npm
+- A Supabase project
+- A Google AI Studio API key for Gemini responses
 
-Open pgAdmin or psql and create a database and a dedicated user. Example SQL:
+Recreate the backend virtual environment with Python 3.12 or 3.13 if it was
+created with Python 3.14.
 
-```sql
-CREATE USER legal_aid_user WITH PASSWORD 'change_this_password';
-CREATE DATABASE legal_aid_db OWNER legal_aid_user;
-```
+## Supabase setup
 
-If you already have a database/user, you can use those instead.
+1. Create a Supabase project and enable anonymous sign-ins under
+   **Authentication → Providers → Anonymous**.
+2. Run [`supabase/migrations/20261116154144_initial_schema.sql`](supabase/migrations/20261116154144_initial_schema.sql)
+   once in the Supabase SQL Editor.
+3. Use the Supabase **transaction pooler** connection string for
+   `DATABASE_URL`; keep SSL enabled. The backend uses a bounded async connection
+   pool and applies authenticated user claims within each transaction.
+4. Configure the Supabase project URL and public anon key in both backend and
+   frontend environment files. The anon key is public; never put the service
+   role key in the frontend.
 
-## 2. Configure backend environment
+The migration creates the profiles, legal categories, conversations, messages,
+and feedback tables. RLS is enabled and forced for each table. No migration is
+run automatically by the application.
 
-Open a terminal in VS Code, then:
+## Backend
+
+From the project directory, create and activate a virtual environment, then
+install backend and development dependencies:
 
 ```powershell
 cd backend
-py -m venv .venv
+py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 Copy-Item .env.example .env
 ```
 
-The backend uses plain Uvicorn; the optional `standard` extra is not needed.
-Avoid installing `uvicorn[standard]` on Python versions without a compatible
-PyYAML wheel, as pip may try to compile PyYAML and require Microsoft C++ Build
-Tools.
+Set these values in `backend/.env`:
 
-Edit `backend/.env` and set `DATABASE_URL` with your PostgreSQL username, password, host, port and database. Example:
+- `SUPABASE_URL` and `SUPABASE_ANON_KEY` from the Supabase project settings
+- `DATABASE_URL` using the transaction pooler URL
+- `LLM_PROVIDER=gemini` and `LLM_API_KEY` from Google AI Studio
+- `CORS_ORIGINS` to the local frontend origin(s), or your deployed frontend
+- `ENV=development`
 
-```env
-DATABASE_URL=postgresql+psycopg://legal_aid_user:change_this_password@localhost:5432/legal_aid_db
-```
+`SUPABASE_SERVICE_ROLE_KEY` is not used for user queries and may be left unset.
+Never commit or print `.env` values.
 
-If PowerShell blocks activation, use this command in the current terminal:
-```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-.\.venv\Scripts\Activate.ps1
-```
+Start FastAPI from the `backend` directory:
 
-Run the backend:
 ```powershell
 uvicorn app.main:app --reload
 ```
 
-Backend should be at http://127.0.0.1:8000
-API docs: http://127.0.0.1:8000/docs
-Health check: http://127.0.0.1:8000/api/health
-Database check: http://127.0.0.1:8000/api/db-status
+Useful endpoints:
 
-The backend creates a tiny `app_status` table automatically on startup. This is only a connection test, not the final application schema.
+- API docs: <http://127.0.0.1:8000/docs>
+- API health: <http://127.0.0.1:8000/api/v1/health>
+- Database health: <http://127.0.0.1:8000/api/v1/health/db>
 
-## 3. Run the frontend
+The optional database connectivity check can also be run from `backend` with
+`python testdb.py`.
 
-Open a **second** VS Code terminal from the project root:
+## Frontend
+
+In another terminal:
 
 ```powershell
 cd frontend
 npm install
+Copy-Item .env.example .env
 npm run dev
 ```
 
-Open the local URL printed by Vite (usually http://localhost:5173).
+Set `VITE_API_BASE_URL` to the backend `/api/v1` URL. Set
+`VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` to enable anonymous Supabase
+Auth. These `VITE_` values are exposed in the browser; never use the service
+role key here.
 
-The screen calls the FastAPI health endpoint and database-status endpoint. It displays:
-- Backend status
-- PostgreSQL connection status
-- A “Send test message” button that calls the backend, which checks the DB and records the test message in the temporary status table
+## API and verification
 
-## 4. Troubleshooting
+The API provides:
 
-- `password authentication failed`: check the username/password in `backend/.env`.
-- `database "legal_aid_db" does not exist`: create the database in PostgreSQL.
-- `connection refused`: make sure the PostgreSQL service is running and the host/port are correct.
-- frontend says backend unavailable: start FastAPI first and keep its terminal open.
-- CORS error: make sure the frontend is running at `http://localhost:5173`; this starter allows that origin only.
-- if `py` is not recognized, try `python` instead.
+- `GET /api/v1/health`, `/api/v1/health/db`, `/api/v1/languages`, and
+  `/api/v1/legal-categories`
+- Authenticated conversation list/create and message history endpoints
+- `POST /api/v1/chat` as a server-sent event stream
+- `POST /api/v1/feedback`
 
-## Folder structure
+Run backend tests and linting from `backend`:
 
-```text
-legal-aid-consultant-starter/
-├── frontend/
-│   ├── src/
-│   │   ├── components/
-│   │   ├── services/
-│   │   ├── App.jsx
-│   │   ├── main.jsx
-│   │   └── styles.css
-│   ├── index.html
-│   ├── package.json
-│   └── vite.config.js
-├── backend/
-│   ├── app/
-│   │   ├── api/
-│   │   ├── core/
-│   │   ├── db/
-│   │   ├── models/
-│   │   ├── schemas/
-│   │   ├── services/
-│   │   ├── rag/
-│   │   └── main.py
-│   ├── tests/
-│   ├── .env.example
-│   └── requirements.txt
-├── data/
-│   ├── raw/
-│   └── processed/
-├── docs/
-├── .gitignore
-└── README.md
+```powershell
+pytest
+ruff check .
 ```
 
-Some directories are placeholders for later milestones. They are intentionally empty until we implement those features.
+Build the frontend from `frontend`:
+
+```powershell
+npm run build
+```
+
+Chat responses are general information only and include a legal-information
+disclaimer. Until verified legal retrieval is added, the assistant must not
+invent statutes, case names, citations, or official contact details.

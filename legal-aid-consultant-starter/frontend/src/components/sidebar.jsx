@@ -1,12 +1,5 @@
-import { useState } from "react";
-import {
-  FileText,
-  MessageSquare,
-  PanelLeftClose,
-  Plus,
-  ChevronRight,
-  LogOut,
-} from "lucide-react";
+import { useState } from 'react';
+import { FileText, MessageSquare, PanelLeftClose, Plus, ChevronRight, LogOut } from 'lucide-react';
 
 export default function Sidebar({
   open,
@@ -33,18 +26,16 @@ export default function Sidebar({
           <span>Pakistan Legal Assistant</span>
         </div>
 
-        <button
-          className="icon-button sidebar-toggle"
-          aria-label="Close sidebar"
-          onClick={onClose}
-        >
+        <button className="icon-button sidebar-toggle" aria-label="Close sidebar" onClick={onClose}>
           <PanelLeftClose size={19} />
         </button>
       </div>
 
       <div className="sidebar-main">
         <button className="new-chat" onClick={onNewChat}>
-          <span className="plus-box"><Plus size={20} /></span>
+          <span className="plus-box">
+            <Plus size={20} />
+          </span>
           New conversation
         </button>
 
@@ -55,9 +46,7 @@ export default function Sidebar({
             <section className="conversation-group" key={`${chat.title}-${index}`}>
               <p className="day-label">{chat.day}</p>
               <button
-                className={`conversation-item ${
-                  activeChat === chat.title ? "selected" : ""
-                }`}
+                className={`conversation-item ${activeChat === chat.title ? 'selected' : ''}`}
                 onClick={() => onSelectChat(chat.title)}
                 title={chat.title}
               >
@@ -72,13 +61,14 @@ export default function Sidebar({
       <div className="profile-area">
         {profileMenuOpen && (
           <div className="profile-menu" id="profile-menu">
-            <p>
-              You’re using a guest session. Sign up or log in to save your
-              conversations.
-            </p>
+            <p>You’re using a guest session. Sign up or log in to save your conversations.</p>
             <button
               className="profile-menu-signup"
-              onClick={() => window.alert("Log in and sign up will be available when account functionality is added.")}
+              onClick={() =>
+                window.alert(
+                  'Log in and sign up will be available when account functionality is added.',
+                )
+              }
             >
               Log in / Sign up
             </button>
@@ -107,7 +97,7 @@ export default function Sidebar({
             <span>Guest session</span>
           </div>
           <ChevronRight
-            className={profileMenuOpen ? "profile-chevron is-open" : "profile-chevron"}
+            className={profileMenuOpen ? 'profile-chevron is-open' : 'profile-chevron'}
             size={19}
           />
         </button>

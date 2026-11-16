@@ -1,19 +1,11 @@
-import { Menu } from "lucide-react";
+import { Menu } from 'lucide-react';
 
-export default function Topbar({
-  sidebarOpen,
-  onOpenSidebar,
-  activeChat,
-}) {
+export default function Topbar({ sidebarOpen, onOpenSidebar, activeChat }) {
   return (
     <header className="topbar">
       <div className="topbar-left">
         {!sidebarOpen && (
-          <button
-            className="icon-button"
-            onClick={onOpenSidebar}
-            aria-label="Open sidebar"
-          >
+          <button className="icon-button" onClick={onOpenSidebar} aria-label="Open sidebar">
             <Menu size={20} />
           </button>
         )}
@@ -23,12 +15,9 @@ export default function Topbar({
             <span className="status-dot" />
             Rehnuma legal assistant
           </div>
-          <strong className="topbar-title">
-            {activeChat || "New conversation"}
-          </strong>
+          <strong className="topbar-title">{activeChat || 'New conversation'}</strong>
         </div>
       </div>
-
     </header>
   );
 }

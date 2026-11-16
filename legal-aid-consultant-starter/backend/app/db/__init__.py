@@ -1,12 +1,16 @@
-import os
-from dotenv import load_dotenv
-from sqlalchemy import create_engine
-
-load_dotenv()
-
-DATABASE_URL = os.getenv("DATABASE_URL")
-
-engine = create_engine(
-    DATABASE_URL,
-    pool_pre_ping=True
+from app.db.session import (
+    build_async_database_url,
+    create_database_pool,
+    set_rls_context,
+    transaction_session,
 )
+from app.db.supabase import close_supabase_client, create_supabase_client
+
+__all__ = [
+    "build_async_database_url",
+    "close_supabase_client",
+    "create_database_pool",
+    "create_supabase_client",
+    "set_rls_context",
+    "transaction_session",
+]

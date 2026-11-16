@@ -1,6 +1,6 @@
-import { Scale } from "lucide-react";
+import { Scale } from 'lucide-react';
 
-export default function ChatView({ messages }) {
+export default function ChatView({ messages, loading = false, error = '', onRetry }) {
   return (
     <section className="chat-view">
       <div className="chat-heading">
@@ -15,23 +15,26 @@ export default function ChatView({ messages }) {
 
       {messages.map((item, index) => (
         <div
-          className={`message-row ${item.role === "assistant" ? "assistant-row" : ""}`}
+          className={`message-row ${item.role === 'assistant' ? 'assistant-row' : ''}`}
           key={`${item.role}-${index}`}
         >
-          <div className={item.role === "assistant" ? "assistant-message" : "user-message"}>
-            {item.text}
+          <div className={item.role === 'assistant' ? 'assistant-message' : 'user-message'}>
+            {item.content ?? item.text}
           </div>
         </div>
       ))}
 
-      <div className="demo-notice">
-        <strong>Assistant responses are not connected yet.</strong>
-        <p>
-          The next development step is to connect this chat to the FastAPI
-          backend, where legal retrieval, clarifying questions, citations,
-          verification, and the required disclaimer will be implemented.
-        </p>
-      </div>
+      {loading && <p role="status">Rahnuma is preparing a response…</p>}
+      {error && (
+        <div role="alert">
+          <p>{error}</p>
+          {onRetry && (
+            <button type="button" onClick={onRetry}>
+              Retry
+            </button>
+          )}
+        </div>
+      )}
     </section>
   );
 }

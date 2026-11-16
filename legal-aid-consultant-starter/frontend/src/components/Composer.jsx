@@ -1,18 +1,65 @@
-import { useState } from "react";
-import { Globe, Mic, Send } from "lucide-react";
-import { languages } from "../data/languages";
+import { useRef, useState } from 'react';
+import { Globe, Mic, Send } from 'lucide-react';
+import { languages } from '../data/languages';
 
-export default function Composer({ language, onLanguageChange, onSend }) {
-  const [message, setMessage] = useState("");
+export default function Composer({ language, onLanguageChange, onSend, disabled = false }) {
+  const [message, setMessage] = useState('');
+  const [listening, setListening] = useState(false);
+  const [voiceMessage, setVoiceMessage] = useState('');
+  const recognitionRef = useRef(null);
 
   function handleSubmit(event) {
     event.preventDefault();
 
     const value = message.trim();
-    if (!value) return;
+    if (!value || disabled) return;
 
     onSend(value);
-    setMessage("");
+    setMessage('');
+  }
+
+  function startVoiceInput() {
+    if (listening) {
+      recognitionRef.current?.stop();
+      return;
+    }
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setVoiceMessage('Voice input is not supported in this browser.');
+      return;
+    }
+
+    const recognition = new SpeechRecognition();
+    recognition.lang = language === 'اردو' || language === 'Roman' ? 'ur-PK' : 'en-PK';
+    recognition.interimResults = false;
+    recognition.onstart = () => {
+      setListening(true);
+      setVoiceMessage('Listening…');
+    };
+    recognition.onresult = (event) => {
+      const transcript = event.results[0]?.[0]?.transcript;
+      if (transcript) {
+        setMessage((current) => [current.trim(), transcript].filter(Boolean).join(' '));
+        setVoiceMessage('Voice input added to your question.');
+      }
+    };
+    recognition.onerror = (event) => {
+      setListening(false);
+      setVoiceMessage(
+        event.error === 'not-allowed'
+          ? 'Microphone permission was denied. Type your question instead.'
+          : `Voice input could not start (${event.error}).`,
+      );
+    };
+    recognition.onend = () => setListening(false);
+    recognitionRef.current = recognition;
+    try {
+      recognition.start();
+    } catch (error) {
+      setVoiceMessage('Voice input could not start. Type your question instead.');
+      console.error('Could not start voice recognition.', error);
+    }
   }
 
   return (
@@ -23,11 +70,7 @@ export default function Composer({ language, onLanguageChange, onSend }) {
           value={message}
           onChange={(event) => setMessage(event.target.value)}
           onKeyDown={(event) => {
-            if (
-              event.key === "Enter" &&
-              !event.shiftKey &&
-              !event.nativeEvent.isComposing
-            ) {
+            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault();
               handleSubmit(event);
             }
@@ -46,7 +89,9 @@ export default function Composer({ language, onLanguageChange, onSend }) {
               onChange={(event) => onLanguageChange(event.target.value)}
             >
               {languages.map((item) => (
-                <option key={item} value={item}>{item}</option>
+                <option key={item} value={item}>
+                  {item}
+                </option>
               ))}
             </select>
           </label>
@@ -56,8 +101,9 @@ export default function Composer({ language, onLanguageChange, onSend }) {
               type="button"
               className="action-button microphone"
               aria-label="Voice input"
-              title="Voice input will be connected later"
-              onClick={() => window.alert("Voice input will be implemented in a later step.")}
+              title={listening ? 'Stop voice input' : 'Speak your question'}
+              onClick={startVoiceInput}
+              disabled={disabled}
             >
               <Mic size={20} />
             </button>
@@ -66,7 +112,7 @@ export default function Composer({ language, onLanguageChange, onSend }) {
               type="submit"
               className="action-button send-button"
               aria-label="Send message"
-              disabled={!message.trim()}
+              disabled={!message.trim() || disabled}
             >
               <Send size={20} />
             </button>
@@ -74,10 +120,10 @@ export default function Composer({ language, onLanguageChange, onSend }) {
         </div>
       </form>
 
+      {voiceMessage && <p role="status">{voiceMessage}</p>}
       <p className="disclaimer">
-        Rehnuma provides general legal information, not legal advice or
-        representation. Verify applicable law and consult a qualified lawyer
-        for advice about your circumstances.
+        Rehnuma provides general legal information, not legal advice or representation. Verify
+        applicable law and consult a qualified lawyer for advice about your circumstances.
       </p>
     </div>
   );

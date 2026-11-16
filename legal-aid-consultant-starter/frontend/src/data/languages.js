@@ -1,1 +1,1 @@
-export const languages = ["English", "اردو", "پنجابی"];
+export const languages = ['English', 'اردو', 'Roman', 'پنجابی'];
