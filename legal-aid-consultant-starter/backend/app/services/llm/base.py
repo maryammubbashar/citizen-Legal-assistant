@@ -2,6 +2,8 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Protocol
 
+from pydantic import BaseModel
+
 
 @dataclass(frozen=True)
 class LLMMessage:
@@ -18,6 +20,13 @@ class LLMProvider(Protocol):
         self,
         messages: list[LLMMessage],
         system_instruction: str,
+    ) -> str: ...
+
+    async def generate_structured(
+        self,
+        messages: list[LLMMessage],
+        system_instruction: str,
+        response_schema: type[BaseModel],
     ) -> str: ...
 
     def stream(

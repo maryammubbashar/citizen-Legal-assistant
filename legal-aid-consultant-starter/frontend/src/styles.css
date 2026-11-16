@@ -2140,6 +2140,37 @@ a {
   overscroll-behavior: contain;
 }
 
+.detected-category {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 7px;
+  color: #738072;
+  font-size: 10px;
+}
+
+.detected-category select {
+  max-width: 100%;
+  padding: 4px 22px 4px 9px;
+  border: 1px solid #dce4da;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--green);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.detected-category select:focus-visible {
+  outline: 3px solid #228244;
+  outline-offset: 3px;
+}
+
+.detected-category [role="alert"] {
+  color: #8a352a;
+}
+
 .conversation-message {
   display: flex;
   max-width: 780px;

@@ -71,6 +71,29 @@ def test_feedback_endpoint_checks_database(client):
     assert response.json()["error"]["code"] == "database_unavailable"
 
 
+def test_category_override_endpoint_requires_authentication(client):
+    response = client.patch(
+        f"/api/v1/conversations/{uuid4()}/category",
+        json={"category_slug": "family"},
+    )
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
+
+
+def test_cors_allows_category_override_patch(client):
+    response = client.options(
+        f"/api/v1/conversations/{uuid4()}/category",
+        headers={
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": "PATCH",
+            "Access-Control-Request-Headers": "authorization,content-type",
+        },
+    )
+
+    assert response.status_code == 200
+    assert "PATCH" in response.headers["access-control-allow-methods"]
+
+
 def test_chat_endpoint_checks_database(client):
     response = client.post(
         "/api/v1/chat",

@@ -16,22 +16,16 @@ import {
 
 const coverage = [
   {
-    title: 'Tenant & Property',
     description: 'Rent, eviction and property questions.',
     icon: House,
-    topics: ['Landlord asking me to leave', 'Rent increase rules'],
   },
   {
-    title: 'Family',
     description: 'Marriage, khula, custody and maintenance.',
     icon: UsersRound,
-    topics: ['Khula and divorce', 'Child custody'],
   },
   {
-    title: 'Employer & Labour',
     description: 'Wages, termination and working conditions.',
     icon: BriefcaseBusiness,
-    topics: ['Unpaid wages', 'Minimum wage'],
   },
 ];
 
@@ -48,13 +42,12 @@ const benefits = [
   { title: 'Private and simple', icon: ShieldCheck },
 ];
 
-export function CoverageSection({ onChooseTopic, categories = [] }) {
+export function CoverageSection({ categories = [] }) {
   const topicMap = new Map([
     ['tenant-property', coverage[0]],
     ['family', coverage[1]],
     ['employer-labour', coverage[2]],
   ]);
-
   return (
     <section className="content-section covers" aria-labelledby="covers-title">
       <div className="container">
@@ -62,31 +55,19 @@ export function CoverageSection({ onChooseTopic, categories = [] }) {
           <h2 id="covers-title">
             What Rahnuma <span>Covers</span>
           </h2>
-          <p>Choose a topic to receive general information about Punjab and Federal law.</p>
+          <p>Explore areas where Rahnuma can provide general legal information.</p>
         </div>
         <div className="coverage-grid">
           {categories.map((category) => {
             const fallback = topicMap.get(category.slug) || {};
             const Icon = fallback.icon || House;
             return (
-              <article className="coverage-card" key={category.slug || category.title}>
+              <article className="coverage-card" key={category.slug}>
                 <div className="card-icon">
                   <Icon size={21} strokeWidth={1.7} />
                 </div>
-                <h3>{category.title}</h3>
-                <p>{category.description}</p>
-                <div className="topic-list">
-                  {(fallback.topics || []).map((topic) => (
-                    <button
-                      type="button"
-                      className="topic-chip"
-                      key={topic}
-                      onClick={() => onChooseTopic(topic, category.slug)}
-                    >
-                      {topic}
-                    </button>
-                  ))}
-                </div>
+                <h3>{category.label}</h3>
+                <p>{fallback.description || 'General information about this area of law.'}</p>
               </article>
             );
           })}

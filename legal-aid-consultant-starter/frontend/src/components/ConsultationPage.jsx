@@ -18,7 +18,8 @@ import {
 } from 'lucide-react';
 import useChat from '../hooks/useChat';
 import useConversations from '../hooks/useConversations';
-import { sendFeedback as postFeedback } from '../services/api';
+import useLegalCategories from '../hooks/useLegalCategories';
+import { overrideConversationCategory, sendFeedback as postFeedback } from '../services/api';
 
 const defaultLanguages = [
   { code: 'ur', name: 'اردو' },
@@ -426,7 +427,6 @@ function ConversationMessage({ role, children, label }) {
 
 export default function ConsultationPage({
   initialQuestion,
-  initialCategorySlug = null,
   languages = defaultLanguages,
   consentAccepted,
   onConsentAccept,
@@ -441,7 +441,6 @@ export default function ConsultationPage({
   const { refresh: refreshConversations } = conversationState;
   const [question, setQuestion] = useState('');
   const [currentQuestion, setCurrentQuestion] = useState(initialQuestion || '');
-  const [categorySlug, setCategorySlug] = useState(initialCategorySlug);
   const [drawer, setDrawer] = useState('');
   const [feedbackMessage, setFeedbackMessage] = useState(null);
   const [feedbackSaving, setFeedbackSaving] = useState(false);
@@ -458,6 +457,15 @@ export default function ConsultationPage({
     largeButtons: false,
     language: 'English',
   });
+  const categoryLanguage = languageCodes[preferences.language] || 'en';
+  const {
+    categories,
+    loading: categoriesLoading,
+    error: categoriesError,
+    retry: retryCategories,
+  } = useLegalCategories(categoryLanguage);
+  const [categorySaving, setCategorySaving] = useState(false);
+  const [categoryOverrideError, setCategoryOverrideError] = useState('');
   const [seconds, setSeconds] = useState(0);
   const [kioskTimedOut, setKioskTimedOut] = useState(false);
   const [kioskActivity, setKioskActivity] = useState(0);
@@ -465,10 +473,6 @@ export default function ConsultationPage({
   const recognitionRef = useRef(null);
   const initialSentRef = useRef('');
   const textScale = preferences.textScale;
-
-  useEffect(() => {
-    setCategorySlug(initialCategorySlug);
-  }, [initialCategorySlug]);
 
   useEffect(() => {
     if (isKiosk) return undefined;
@@ -500,7 +504,7 @@ export default function ConsultationPage({
   }
 
   const sendQuestion = useCallback(
-    async (value, selectedCategory = categorySlug) => {
+    async (value) => {
       const trimmed = value.trim();
       if (!trimmed || !consentAccepted) return false;
       setCurrentQuestion(trimmed);
@@ -508,21 +512,19 @@ export default function ConsultationPage({
       setSidebarOpen(false);
       const sent = await sendChatMessage({
         content: trimmed,
-        categorySlug: selectedCategory,
         language: languageCodes[preferences.language] || 'en',
       });
       if (sent) await refreshConversations();
       return sent;
     },
-    [categorySlug, consentAccepted, preferences.language, refreshConversations, sendChatMessage],
+    [consentAccepted, preferences.language, refreshConversations, sendChatMessage],
   );
 
   useEffect(() => {
-    const key = `${initialQuestion}\u0000${initialCategorySlug || ''}`;
-    if (!initialQuestion || !consentAccepted || initialSentRef.current === key) return;
-    initialSentRef.current = key;
-    void sendQuestion(initialQuestion, initialCategorySlug);
-  }, [consentAccepted, initialCategorySlug, initialQuestion, sendQuestion]);
+    if (!initialQuestion || !consentAccepted || initialSentRef.current === initialQuestion) return;
+    initialSentRef.current = initialQuestion;
+    void sendQuestion(initialQuestion);
+  }, [consentAccepted, initialQuestion, sendQuestion]);
 
   async function submitTypedQuestion(event) {
     event.preventDefault();
@@ -624,10 +626,42 @@ export default function ConsultationPage({
     const loaded = await chat.loadConversation(conversation.id);
     if (loaded) {
       setCurrentQuestion(conversation.title);
-      setCategorySlug(conversation.category_slug);
+      chat.setCategory(
+        conversation.category_slug
+          ? {
+              slug: conversation.category_slug,
+              confidence: conversation.category_confidence,
+              source: conversation.category_source,
+            }
+          : null,
+      );
       setSidebarOpen(false);
     }
   }
+
+  async function changeCategory(categorySlug) {
+    if (!chat.conversationId || !categorySlug || categorySaving) return;
+    setCategorySaving(true);
+    setCategoryOverrideError('');
+    try {
+      const updated = await overrideConversationCategory(chat.conversationId, categorySlug);
+      chat.setCategory({
+        slug: updated.category_slug,
+        confidence: updated.category_confidence,
+        source: updated.category_source,
+      });
+      await refreshConversations();
+    } catch (error) {
+      setCategoryOverrideError(error.message || 'The category could not be changed.');
+    } finally {
+      setCategorySaving(false);
+    }
+  }
+
+  const detectedCategoryLabel =
+    categories.find((category) => category.slug === chat.category?.slug)?.label ||
+    chat.category?.label ||
+    chat.category?.slug;
 
   const pageClass = [
     'conversation-page',
@@ -830,6 +864,39 @@ export default function ConsultationPage({
               </div>
             )}
           </div>
+          {chat.category?.slug && (
+            <div className="detected-category">
+              <span>{chat.category.source === 'user' ? 'Your topic:' : 'Detected topic:'}</span>
+              <label>
+                <span className="visually-hidden">Override the detected legal category</span>
+                <select
+                  aria-label="Detected legal category; choose another to override"
+                  value={chat.category.slug}
+                  onChange={(event) => void changeCategory(event.target.value)}
+                  disabled={categorySaving || chat.streaming || categoriesLoading}
+                >
+                  <option value={chat.category.slug}>{detectedCategoryLabel}</option>
+                  {categories
+                    .filter((category) => category.slug !== chat.category.slug)
+                    .map((category) => (
+                      <option key={category.slug} value={category.slug}>
+                        {category.label}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              {categorySaving && <span role="status">Saving…</span>}
+              {categoryOverrideError && <span role="alert">{categoryOverrideError}</span>}
+              {categoriesError && (
+                <span role="status">
+                  {categoriesError}{' '}
+                  <button type="button" onClick={retryCategories}>
+                    Retry
+                  </button>
+                </span>
+              )}
+            </div>
+          )}
           <form className="conversation-composer" onSubmit={submitTypedQuestion}>
             <label className="visually-hidden" htmlFor="conversation-question">
               Type your question

@@ -2,6 +2,7 @@ from collections.abc import AsyncIterator
 
 from google import genai
 from google.genai import errors, types
+from pydantic import BaseModel
 
 from app.services.llm.base import LLMMessage, LLMProviderError
 
@@ -20,6 +21,27 @@ class GeminiProvider:
                 model="gemini-2.5-flash",
                 contents=self._contents(messages),
                 config=self._config(system_instruction),
+            )
+        except errors.APIError as exc:
+            raise LLMProviderError(
+                "The language service is temporarily unavailable."
+            ) from exc
+
+        if not response.text:
+            raise LLMProviderError("The language service returned an empty response.")
+        return response.text
+
+    async def generate_structured(
+        self,
+        messages: list[LLMMessage],
+        system_instruction: str,
+        response_schema: type[BaseModel],
+    ) -> str:
+        try:
+            response = await self._client.aio.models.generate_content(
+                model="gemini-2.5-flash",
+                contents=self._contents(messages),
+                config=self._config(system_instruction, response_schema),
             )
         except errors.APIError as exc:
             raise LLMProviderError(
@@ -63,9 +85,14 @@ class GeminiProvider:
         ]
 
     @staticmethod
-    def _config(system_instruction: str) -> types.GenerateContentConfig:
+    def _config(
+        system_instruction: str,
+        response_schema: type[BaseModel] | None = None,
+    ) -> types.GenerateContentConfig:
         return types.GenerateContentConfig(
             system_instruction=system_instruction,
             temperature=0.2,
             max_output_tokens=1200,
+            response_mime_type="application/json" if response_schema else None,
+            response_schema=response_schema,
         )

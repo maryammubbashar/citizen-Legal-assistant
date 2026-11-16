@@ -64,7 +64,8 @@ function queryString(params) {
 export const getBackendHealth = () => request('/health', { auth: false });
 export const getDatabaseStatus = () => request('/health/db', { auth: false });
 export const getLanguages = () => request('/languages', { auth: false });
-export const getLegalCategories = () => request('/legal-categories', { auth: false });
+export const getLegalCategories = (language = 'en') =>
+  request(`/legal-categories${queryString({ language })}`, { auth: false });
 
 export const getConversations = (params = {}) => request(`/conversations${queryString(params)}`);
 
@@ -76,6 +77,12 @@ export const createConversation = (payload) =>
 
 export const getConversationMessages = (conversationId, params = {}) =>
   request(`/conversations/${encodeURIComponent(conversationId)}/messages${queryString(params)}`);
+
+export const overrideConversationCategory = (conversationId, categorySlug) =>
+  request(`/conversations/${encodeURIComponent(conversationId)}/category`, {
+    method: 'PATCH',
+    body: JSON.stringify({ category_slug: categorySlug }),
+  });
 
 export const sendFeedback = (payload) =>
   request('/feedback', {

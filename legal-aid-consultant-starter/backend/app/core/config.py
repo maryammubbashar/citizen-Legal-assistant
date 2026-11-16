@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     database_url: SecretStr | None = None
     llm_provider: Literal["gemini", "openai", "anthropic"] = "gemini"
     llm_api_key: SecretStr | None = None
+    category_confidence_threshold: float = Field(default=0.6, ge=0, le=1)
     cors_origins: list[str] = Field(
         default_factory=lambda: [
             "http://localhost:5173",

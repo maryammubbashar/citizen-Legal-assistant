@@ -1,4 +1,8 @@
+from typing import Literal
+
 from pydantic import BaseModel
+
+LanguageCode = Literal["en", "ur", "ur-Latn", "pa"]
 
 
 class LanguageOut(BaseModel):

@@ -3,6 +3,7 @@ import { getConversationMessages, streamChat } from '../services/api';
 
 export default function useChat() {
   const [conversationId, setConversationId] = useState(null);
+  const [category, setCategory] = useState(null);
   const [messages, setMessages] = useState([]);
   const [streaming, setStreaming] = useState(false);
   const [error, setError] = useState('');
@@ -16,7 +17,7 @@ export default function useChat() {
   );
 
   const sendMessage = useCallback(
-    async ({ content, categorySlug = null, language = 'en' }) => {
+    async ({ content, language = 'en' }) => {
       const question = content.trim();
       if (!question || streaming) return false;
 
@@ -50,12 +51,12 @@ export default function useChat() {
           {
             conversation_id: conversationId,
             question,
-            category_slug: categorySlug,
             language,
           },
           ({ event, data }) => {
             if (event === 'meta') {
               setConversationId(data.conversation_id);
+              setCategory(data.category || null);
               setMessages((current) =>
                 current.map((message) => (message.id === localUserId ? data.message : message)),
               );
@@ -129,6 +130,7 @@ export default function useChat() {
     controllerRef.current?.abort();
     controllerRef.current = null;
     setConversationId(null);
+    setCategory(null);
     setMessages([]);
     setError('');
     setStreaming(false);
@@ -136,12 +138,14 @@ export default function useChat() {
 
   return {
     conversationId,
+    category,
     messages,
     streaming,
     error,
     sendMessage,
     loadConversation,
     reset,
+    setCategory,
     setError,
   };
 }

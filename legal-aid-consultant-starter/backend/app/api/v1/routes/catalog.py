@@ -3,7 +3,8 @@ from fastapi import APIRouter
 from app.api.deps import PublicDatabaseSession
 from app.db.repositories import CategoryRepository
 from app.schemas.categories import LegalCategoryOut
-from app.schemas.languages import LANGUAGES, LanguageOut
+from app.schemas.languages import LANGUAGES, LanguageCode, LanguageOut
+from app.services.categories import serialize_category
 
 router = APIRouter()
 
@@ -16,5 +17,7 @@ async def list_languages() -> list[LanguageOut]:
 @router.get("/legal-categories", response_model=list[LegalCategoryOut])
 async def list_legal_categories(
     session: PublicDatabaseSession,
+    language: LanguageCode = "en",
 ) -> list[LegalCategoryOut]:
-    return await CategoryRepository.list_active(session)
+    categories = await CategoryRepository.list_active(session)
+    return [serialize_category(category, language) for category in categories]

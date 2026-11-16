@@ -52,6 +52,7 @@ Set these values in `backend/.env`:
 - `SUPABASE_URL` and `SUPABASE_ANON_KEY` from the Supabase project settings
 - `DATABASE_URL` using the transaction pooler URL
 - `LLM_PROVIDER=gemini` and `LLM_API_KEY` from Google AI Studio
+- `CATEGORY_CONFIDENCE_THRESHOLD` from `0` to `1` (defaults to `0.6`)
 - `CORS_ORIGINS` to the local frontend origin(s), or your deployed frontend
 - `ENV=development`
 
@@ -95,9 +96,13 @@ The API provides:
 
 - `GET /api/v1/health`, `/api/v1/health/db`, `/api/v1/languages`, and
   `/api/v1/legal-categories`
-- Authenticated conversation list/create and message history endpoints
+- Authenticated conversation list/create, message history, and category override
+  endpoints
 - `POST /api/v1/chat` as a server-sent event stream
 - `POST /api/v1/feedback`
+
+`GET /api/v1/legal-categories?language=ur` returns the localized label for that
+language, falling back to English when a category has no translation.
 
 Run backend tests and linting from `backend`:
 

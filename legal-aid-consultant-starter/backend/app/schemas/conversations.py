@@ -4,11 +4,12 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-LanguageCode = Literal["en", "ur", "ur-Latn", "pa"]
+from app.schemas.languages import LanguageCode
 
 
 class ConversationCreate(BaseModel):
-    category_slug: str | None = Field(default=None, max_length=80)
+    model_config = ConfigDict(extra="forbid")
+
     language: LanguageCode = "en"
 
 
@@ -17,6 +18,8 @@ class ConversationOut(BaseModel):
 
     id: UUID
     category_slug: str | None
+    category_confidence: float
+    category_source: Literal["ai", "user"]
     language: LanguageCode
     title: str
     created_at: datetime
@@ -43,10 +46,17 @@ class MessagePage(BaseModel):
 
 
 class ChatRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     conversation_id: UUID | None = None
     question: str = Field(min_length=1, max_length=2000)
-    category_slug: str | None = Field(default=None, max_length=80)
     language: LanguageCode = "en"
+
+
+class CategoryOverride(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    category_slug: str = Field(min_length=1, max_length=80)
 
 
 class FeedbackCreate(BaseModel):

@@ -47,7 +47,11 @@ async def stream_chat(
             },
         )
 
-    service = ChatService(session_factory, provider)
+    service = ChatService(
+        session_factory,
+        provider,
+        request.app.state.settings.category_confidence_threshold,
+    )
     try:
         context = await service.prepare(user_id, payload)
     except ServiceError as exc:

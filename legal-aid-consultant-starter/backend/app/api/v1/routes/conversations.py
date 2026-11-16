@@ -5,6 +5,7 @@ from fastapi import APIRouter, Query, Request
 from app.api.deps import CurrentUser, DatabaseSession
 from app.core.rate_limit import limiter
 from app.schemas.conversations import (
+    CategoryOverride,
     ConversationCreate,
     ConversationOut,
     ConversationPage,
@@ -42,6 +43,26 @@ async def create_conversation(
     session: DatabaseSession,
 ) -> ConversationOut:
     return await ConversationService.create(session, user_id, payload)
+
+
+@router.patch(
+    "/conversations/{conversation_id}/category",
+    response_model=ConversationOut,
+)
+@limiter.limit("20/minute")
+async def override_conversation_category(
+    request: Request,
+    conversation_id: UUID,
+    payload: CategoryOverride,
+    user_id: CurrentUser,
+    session: DatabaseSession,
+) -> ConversationOut:
+    return await ConversationService.override_category(
+        session,
+        user_id,
+        conversation_id,
+        payload.category_slug,
+    )
 
 
 @router.get(

@@ -1,3 +1,4 @@
+from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,20 +22,42 @@ class ConversationService:
         user_id: UUID,
         payload: ConversationCreate,
     ) -> Conversation:
-        if payload.category_slug:
-            category = await CategoryRepository.get(session, payload.category_slug)
-            if category is None or not category.is_active:
-                raise ServiceError(
-                    422, "invalid_category", "Choose a valid legal category."
-                )
-
         await ProfileRepository.set_language(session, user_id, payload.language)
         return await ConversationRepository.create(
             session,
             user_id,
-            payload.category_slug,
+            None,
             payload.language,
         )
+
+    @staticmethod
+    async def override_category(
+        session: AsyncSession,
+        user_id: UUID,
+        conversation_id: UUID,
+        category_slug: str,
+    ) -> Conversation:
+        conversation = await ConversationRepository.get_owned(
+            session,
+            conversation_id,
+            user_id,
+        )
+        if conversation is None:
+            raise ServiceError(404, "conversation_not_found", "Conversation not found.")
+
+        category = await CategoryRepository.get(session, category_slug)
+        if category is None or not category.is_active:
+            raise ServiceError(
+                422, "invalid_category", "Choose an active legal category."
+            )
+
+        conversation.category_slug = category_slug
+        conversation.category_confidence = Decimal("1.000")
+        conversation.category_source = "user"
+        await ConversationRepository.touch(conversation)
+        await session.flush()
+        await session.refresh(conversation)
+        return conversation
 
     @staticmethod
     async def list(

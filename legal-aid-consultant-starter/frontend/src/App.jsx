@@ -20,6 +20,13 @@ import './styles.css';
 const sampleAnswer =
   'Rahnuma is not connected to a verified legal-text library yet. Responses provide general information only and should be checked with an official source or qualified professional.';
 
+const languageCodes = {
+  English: 'en',
+  اردو: 'ur',
+  Roman: 'ur-Latn',
+  پنجابی: 'pa',
+};
+
 function Dialog({ dialog, onClose, onAsk, onLegalAid }) {
   if (!dialog) return null;
 
@@ -122,8 +129,13 @@ function Dialog({ dialog, onClose, onAsk, onLegalAid }) {
 
 export default function App() {
   const { languages, error: languageError, retry: retryLanguages } = useLanguages();
-  const { categories, error: categoryError, retry: retryCategories } = useLegalCategories();
   const [language, setLanguage] = useState('English');
+  const languageCode = languageCodes[language] || 'en';
+  const {
+    categories,
+    error: categoryError,
+    retry: retryCategories,
+  } = useLegalCategories(languageCode);
   const [question, setQuestion] = useState('');
   const [dialog, setDialog] = useState(null);
   const [accessibility, setAccessibility] = useState({
@@ -134,8 +146,6 @@ export default function App() {
   const [kioskMode, setKioskMode] = useState(false);
   const [path, setPath] = useState(() => window.location.pathname);
   const [initialQuestion, setInitialQuestion] = useState('');
-  const [initialCategorySlug, setInitialCategorySlug] = useState(null);
-  const [selectedCategorySlug, setSelectedCategorySlug] = useState(null);
   const [consentAccepted, setConsentAccepted] = useState(false);
   const [chatSession, setChatSession] = useState(0);
   const questionRef = useRef(null);
@@ -186,15 +196,7 @@ export default function App() {
   function submitQuestion(value) {
     setQuestion('');
     setInitialQuestion(value);
-    setInitialCategorySlug(selectedCategorySlug);
-    setSelectedCategorySlug(null);
     navigate('/chat');
-  }
-
-  function chooseTopic(value, categorySlug) {
-    setQuestion(value);
-    setSelectedCategorySlug(categorySlug);
-    scrollToQuestion();
   }
 
   function openLegalAid() {
@@ -218,19 +220,16 @@ export default function App() {
         key={chatSession}
         isKiosk={isKiosk}
         initialQuestion={initialQuestion}
-        initialCategorySlug={initialCategorySlug}
         languages={languages}
         consentAccepted={consentAccepted}
         onConsentAccept={() => setConsentAccepted(true)}
         onNewConsultation={() => {
           setInitialQuestion('');
-          setInitialCategorySlug(null);
           setChatSession((current) => current + 1);
           navigate(isKiosk ? '/kiosk' : '/chat');
         }}
         onHome={() => {
           setInitialQuestion('');
-          setInitialCategorySlug(null);
           setKioskMode(false);
           navigate('/');
         }}
@@ -249,7 +248,6 @@ export default function App() {
         }}
         onStartQuestion={(value) => {
           setInitialQuestion(value);
-          setInitialCategorySlug(null);
           setChatSession((current) => current + 1);
           navigate('/kiosk/chat');
         }}
@@ -329,7 +327,7 @@ export default function App() {
           </div>
         </section>
 
-        <CoverageSection onChooseTopic={chooseTopic} categories={categories} />
+        <CoverageSection categories={categories} />
         <HowItWorksSection />
         <ProofSection answer={sampleAnswer} onLegalAid={openLegalAid} />
         <AboutSection />

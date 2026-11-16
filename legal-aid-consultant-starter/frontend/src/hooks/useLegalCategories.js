@@ -2,8 +2,15 @@ import { useCallback, useEffect, useState } from 'react';
 import { legalCategories as fallbackCategories } from '../data/Legalcategories';
 import { getLegalCategories } from '../services/api';
 
-export default function useLegalCategories() {
-  const [categories, setCategories] = useState(fallbackCategories);
+function localizedFallback(language) {
+  return fallbackCategories.map((category) => ({
+    ...category,
+    label: category.labels[language] || category.labels.en,
+  }));
+}
+
+export default function useLegalCategories(language = 'en') {
+  const [categories, setCategories] = useState(() => localizedFallback(language));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -11,13 +18,14 @@ export default function useLegalCategories() {
     setLoading(true);
     setError('');
     try {
-      setCategories(await getLegalCategories());
+      setCategories(await getLegalCategories(language));
     } catch (requestError) {
+      setCategories(localizedFallback(language));
       setError(requestError.message || 'Could not load legal categories.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [language]);
 
   useEffect(() => {
     load();

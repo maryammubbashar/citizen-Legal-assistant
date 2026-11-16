@@ -1,5 +1,3 @@
-from datetime import datetime
-
 from pydantic import BaseModel, ConfigDict
 
 
@@ -7,9 +5,7 @@ class LegalCategoryOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     slug: str
-    title: str
-    description: str
-    color: str
-    prompt: str
+    labels: dict[str, str]
+    label: str
     sort_order: int
-    updated_at: datetime
+    is_active: bool
