@@ -1,8 +1,21 @@
 
 import asyncio
+import sys
+from pathlib import Path
 
 from app.services.retrieval import RetrievedPassage
-from hybrid_search import hybrid_search
+
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(PROJECT_ROOT))
+
+from Legal_PDF_Processing.hybrid_search import hybrid_search
+
+
+CATEGORY_MAPPING = {
+    "tenant-property": "tenant_property",
+    "family": "family_law",
+    "employer-labour": "employment_labour",
+}
 
 
 class ChromaHybridRetriever:
@@ -13,17 +26,15 @@ class ChromaHybridRetriever:
         language: str,
     ) -> list[RetrievedPassage]:
 
-        if category_slug not in {
-            "employment_labour",
-            "family_law",
-            "tenant_property",
-        }:
+        domain = CATEGORY_MAPPING.get(category_slug)
+
+        if domain is None:
             return []
 
         results = await asyncio.to_thread(
             hybrid_search,
             question=query,
-            domain=category_slug,
+            domain=domain,
             top_k=3,
         )
 

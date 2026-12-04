@@ -1,3 +1,4 @@
+
 import json
 from collections.abc import AsyncIterator
 
@@ -9,6 +10,7 @@ from app.api.deps import CurrentUser
 from app.core.rate_limit import limiter
 from app.schemas.conversations import ChatRequest
 from app.services.chat import ChatService
+from app.services.chroma_retriever import ChromaHybridRetriever
 from app.services.errors import ServiceError
 from app.services.llm.base import LLMProvider
 
@@ -30,6 +32,7 @@ async def stream_chat(
         request.app.state.session_factory
     )
     provider: LLMProvider | None = request.app.state.llm_provider
+
     if session_factory is None:
         raise HTTPException(
             status_code=503,
@@ -38,6 +41,7 @@ async def stream_chat(
                 "message": "Database access is not configured.",
             },
         )
+
     if provider is None:
         raise HTTPException(
             status_code=503,
@@ -51,7 +55,9 @@ async def stream_chat(
         session_factory,
         provider,
         request.app.state.settings.category_confidence_threshold,
+        retriever=ChromaHybridRetriever(),
     )
+
     try:
         context = await service.prepare(user_id, payload)
     except ServiceError as exc:
