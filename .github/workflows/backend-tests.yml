@@ -30,4 +30,4 @@ jobs:
           pip install -r ../Legal_PDF_Processing/requirements.txt
 
       - name: Run backend chat tests
-        run: python -m pytest tests/test_chat.py -q
+        run: python -m pytest tests/ -q
