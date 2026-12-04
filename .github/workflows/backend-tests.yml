@@ -31,3 +31,9 @@ jobs:
 
       - name: Run backend chat tests
         run: python -m pytest tests/ -q
+
+      - name: Build legal ChromaDB
+        run: |
+          python ../Legal_PDF_Processing/insert_embeddings.py --file ../Legal_PDF_Processing/embeddings/punjab_labour_embeddings.npz
+          python ../Legal_PDF_Processing/insert_embeddings.py --file ../Legal_PDF_Processing/embeddings/remaining_8_laws_embeddings.npz
+          python -c "import chromadb; from pathlib import Path; db = Path('../Legal_PDF_Processing/chroma_db'); collection = chromadb.PersistentClient(path=str(db)).get_collection('pakistan_legal_laws'); assert collection.count() == 809, f'Expected 809 chunks, got {collection.count()}'; print('Verified:', collection.count(), 'legal chunks')"
