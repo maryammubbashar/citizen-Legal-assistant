@@ -263,11 +263,18 @@ class ChatService:
             LLMMessage(role="user", content=context.question),
         ]
         response_parts: list[str] = []
-        retrieved = await self._retriever.retrieve(
-            context.question,
-            context.category_slug,
-            context.language,
-        )
+        try:
+            retrieved = await self._retriever.retrieve(
+                context.question,
+                context.category_slug,
+                context.language,
+            )
+        except Exception:
+            logger.exception(
+                "Legal document retrieval failed",
+                extra={"conversation_id": str(context.conversation_id)},
+            )
+            retrieved = []
         try:
             async for chunk in self._provider.stream(
                 messages,
@@ -379,8 +386,10 @@ class ChatService:
             "Punjab and Federal law in Pakistan. You provide general information "
             "only; you are not a lawyer and do not give legal advice. Answer in "
             f"{language}. The detected topic is {category}. Ask a concise clarifying "
-            "question when important facts are missing. This version has no "
-            "verified legal document retrieval. Never invent statutes, case names, "
+            "question when important facts are missing. "
+            "Retrieved legal passages may be available as supporting context, "
+            "but their accuracy, currency, and legal applicability have not been "
+            "independently verified. Never invent statutes, case names, "
             "citations, legal sections, effective dates, or official contact "
             "details. If a legal fact cannot be stated reliably, say that it needs "
             "verification and suggest checking an official source or a qualified "
