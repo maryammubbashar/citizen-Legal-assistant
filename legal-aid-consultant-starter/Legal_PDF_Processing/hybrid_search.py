@@ -1,5 +1,6 @@
 
 from pathlib import Path
+from functools import lru_cache
 
 import chromadb
 import numpy as np
@@ -31,7 +32,23 @@ def get_collection():
     return client.get_collection(COLLECTION_NAME)
 
 
+
+from functools import lru_cache
+
+@lru_cache(maxsize=1)
+def load_embedding_model():
+    from sentence_transformers import SentenceTransformer
+    return SentenceTransformer(MODEL_NAME)
+
+
 def generate_query_embedding(question):
+    model = load_embedding_model()
+
+    return model.encode(
+        "query: " + question,
+        normalize_embeddings=True
+    )
+
     """
     Generate a query embedding locally.
     Requires sentence-transformers and PyTorch.
