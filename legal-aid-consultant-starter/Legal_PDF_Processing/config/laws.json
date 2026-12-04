@@ -1,0 +1,113 @@
+
+{
+  "laws": [
+    {
+      "law_id": "punjab_labour_code_2026",
+      "title": "Punjab Labour Code 2026",
+      "domain": "employment_labour",
+      "source_file": "employee_labour/Punjab Labour Code 2026.pdf",
+      "country": "Pakistan",
+      "province": "Punjab",
+      "jurisdiction": "Provincial",
+      "year": 2026,
+      "language": "English",
+      "document_type": "Labour Code"
+    },
+    {
+      "law_id": "punjab_domestic_workers_act_2018",
+      "title": "Punjab Domestic Workers Act 2018",
+      "domain": "employment_labour",
+      "source_file": "employee_labour/the-punjab-domestic-workers-act-2018-docx-pdf.pdf",
+      "country": "Pakistan",
+      "province": "Punjab",
+      "jurisdiction": "Provincial",
+      "year": 2018,
+      "language": "English",
+      "document_type": "Act"
+    },
+    {
+      "law_id": "punjab_minimum_wages_act_2019",
+      "title": "Punjab Minimum Wages Act 2019",
+      "domain": "employment_labour",
+      "source_file": "employee_labour/the-punjab-minimum-wages-act-2019-docx-pdf.pdf",
+      "country": "Pakistan",
+      "province": "Punjab",
+      "jurisdiction": "Provincial",
+      "year": 2019,
+      "language": "English",
+      "document_type": "Act"
+    },
+    {
+      "law_id": "muslim_family_laws_ordinance_1961",
+      "title": "Muslim Family Laws Ordinance 1961",
+      "domain": "family_law",
+      "source_file": "family_law/54-muslim-family-laws-ordinance-1961-viii-of-1961-pdf.pdf",
+      "country": "Pakistan",
+      "province": "Punjab",
+      "jurisdiction": "Federal",
+      "year": 1961,
+      "language": "English",
+      "document_type": "Ordinance"
+    },
+    {
+      "law_id": "family_courts_act_1964",
+      "title": "Family Courts Act 1964",
+      "domain": "family_law",
+      "source_file": "family_law/family-courts-act-1964-xxxv-of-1964-pdf.pdf",
+      "country": "Pakistan",
+      "province": "Punjab",
+      "jurisdiction": "Provincial",
+      "year": 1964,
+      "language": "English",
+      "document_type": "Act"
+    },
+    {
+      "law_id": "punjab_child_marriage_restraint_act_2026",
+      "title": "Punjab Child Marriage Restraint Act 2026",
+      "domain": "family_law",
+      "source_file": "family_law/punjab-child-marriage-restraint-act-2026-pdf.pdf",
+      "country": "Pakistan",
+      "province": "Punjab",
+      "jurisdiction": "Provincial",
+      "year": 2026,
+      "language": "English",
+      "document_type": "Act"
+    },
+    {
+      "law_id": "punjab_temporary_residents_act_2015",
+      "title": "Punjab Information of Temporary Residents Act 2015",
+      "domain": "tenant_property",
+      "source_file": "tenant_property/PUNJAB_INFORMATION_OF_TEMPORARY_RESIDENTS_ACT_2015.pdf",
+      "country": "Pakistan",
+      "province": "Punjab",
+      "jurisdiction": "Provincial",
+      "year": 2015,
+      "language": "English",
+      "document_type": "Act"
+    },
+    {
+      "law_id": "punjab_land_records_authority_act_2017",
+      "title": "Punjab Land Records Authority Act 2017",
+      "domain": "tenant_property",
+      "source_file": "tenant_property/PUNJAB_LAND_RECORDS_AUTHORITY_ACT_2017.pdf",
+      "country": "Pakistan",
+      "province": "Punjab",
+      "jurisdiction": "Provincial",
+      "year": 2017,
+      "language": "English",
+      "document_type": "Act"
+    },
+    {
+      "law_id": "punjab_rented_premises_act_2009",
+      "title": "Punjab Rented Premises Act 2009",
+      "domain": "tenant_property",
+      "source_file": "tenant_property/THE_PUNJAB_RENTED_PREMISES_ACT_2009.doc.pdf",
+      "country": "Pakistan",
+      "province": "Punjab",
+      "jurisdiction": "Provincial",
+      "year": 2009,
+      "language": "English",
+      "document_type": "Act"
+    }
+  ]
+}

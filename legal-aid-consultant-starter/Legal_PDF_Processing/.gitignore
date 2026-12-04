@@ -1,0 +1,18 @@
+# Python environment
+.venv/
+__pycache__/
+*.pyc
+
+# Local ChromaDB
+chroma_db/
+
+# Ignore old experimental embeddings
+embeddings/archive/
+embeddings/*.npy
+
+# Generated processing outputs
+output/extracted_text/
+output/cleaned_text/
+
+# Editor and notebook temporary files
+.ipynb_checkpoints/
