@@ -3,8 +3,8 @@ import asyncio
 import pytest
 
 from app.services.classification import (
+    CATEGORY_CLASSIFICATION_SCHEMA,
     CategoryClassificationError,
-    CategoryClassificationOutput,
     CategoryClassificationService,
 )
 from app.services.llm.base import LLMMessage
@@ -21,7 +21,7 @@ class StubProvider:
         self,
         messages: list[LLMMessage],
         system_instruction: str,
-        response_schema: type[CategoryClassificationOutput],
+        response_schema: dict[str, object],
     ) -> str:
         self.messages = messages
         self.system_instruction = system_instruction
@@ -46,9 +46,29 @@ def test_classifies_valid_active_slug_and_sends_structured_schema():
 
     assert result.category_slug == "tenant-property"
     assert result.confidence == 0.93
-    assert provider.response_schema is CategoryClassificationOutput
+    assert provider.response_schema == CATEGORY_CLASSIFICATION_SCHEMA
+    assert provider.response_schema == {
+        "type": "OBJECT",
+        "properties": {
+            "category": {"type": "STRING"},
+            "confidence": {"type": "NUMBER"},
+        },
+        "required": ["category", "confidence"],
+    }
+    assert not _contains_schema_key(provider.response_schema, "additionalProperties")
+    assert not _contains_schema_key(provider.response_schema, "additional_properties")
     assert "tenant-property" in provider.system_instruction
     assert provider.messages[0].content == "My landlord changed the locks."
+
+
+def _contains_schema_key(value: object, key: str) -> bool:
+    if isinstance(value, dict):
+        return key in value or any(
+            _contains_schema_key(nested, key) for nested in value.values()
+        )
+    if isinstance(value, list):
+        return any(_contains_schema_key(nested, key) for nested in value)
+    return False
 
 
 @pytest.mark.parametrize(

@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     supabase_service_role_key: SecretStr | None = None
     database_url: SecretStr | None = None
     llm_provider: Literal["gemini", "openai", "anthropic"] = "gemini"
+    llm_model: str = "gemini-3.5-flash-lite"
     llm_api_key: SecretStr | None = None
     category_confidence_threshold: float = Field(default=0.6, ge=0, le=1)
     cors_origins: list[str] = Field(

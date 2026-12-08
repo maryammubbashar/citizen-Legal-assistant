@@ -168,11 +168,18 @@ class ChatService:
                 "The legal topic could not be classified. Please try again.",
             ) from exc
         except LLMProviderError as exc:
+            cause = exc.__cause__
+            error_type = (
+                type(cause).__name__ if cause is not None else type(exc).__name__
+            )
             logger.warning(
-                "Category classifier request failed",
+                "Category classifier request failed: %s: %s",
+                error_type,
+                str(exc),
                 extra={
                     "user_id": str(user_id),
                     "conversation_id": str(conversation.id),
+                    "error_type": error_type,
                 },
             )
             raise ServiceError(

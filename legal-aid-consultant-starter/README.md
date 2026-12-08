@@ -92,6 +92,7 @@ SUPABASE_URL=https://YOUR-PROJECT-REF.supabase.co
 SUPABASE_ANON_KEY=your-publishable-key
 DATABASE_URL=postgresql+asyncpg://postgres.YOUR-REF:YOUR-PASSWORD@aws-0-REGION.pooler.supabase.com:5432/postgres
 LLM_PROVIDER=gemini
+LLM_MODEL=gemini-3.5-flash-lite
 LLM_API_KEY=your-gemini-key
 CATEGORY_CONFIDENCE_THRESHOLD=0.6
 CORS_ORIGINS=["http://localhost:5173","http://127.0.0.1:5173"]
@@ -105,6 +106,8 @@ Notes:
   becomes `%40`).
 - The secret key is not used for user queries and may be left unset.
 - `.env` is only read at startup, so restart the server after editing it.
+- `LLM_MODEL` selects the Gemini model used for both category classification
+  and answer generation. It defaults to `gemini-3.5-flash-lite`.
 - Never commit or print `.env` values.
 
 Start the backend:

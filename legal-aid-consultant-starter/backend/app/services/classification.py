@@ -35,6 +35,16 @@ class CategoryClassificationOutput(BaseModel):
         return value
 
 
+CATEGORY_CLASSIFICATION_SCHEMA: dict[str, object] = {
+    "type": "OBJECT",
+    "properties": {
+        "category": {"type": "STRING"},
+        "confidence": {"type": "NUMBER"},
+    },
+    "required": ["category", "confidence"],
+}
+
+
 @dataclass(frozen=True)
 class CategoryClassificationResult:
     category_slug: str | None
@@ -65,7 +75,7 @@ class CategoryClassificationService:
         raw_result = await self._provider.generate_structured(
             messages,
             self._system_instruction(allowed_slugs, current_category_slug),
-            CategoryClassificationOutput,
+            CATEGORY_CLASSIFICATION_SCHEMA,
         )
         try:
             output = CategoryClassificationOutput.model_validate(json.loads(raw_result))
