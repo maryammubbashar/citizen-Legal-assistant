@@ -334,13 +334,12 @@ function Drawer({ kind, onClose, preferences, onPreferenceChange, languages }) {
   );
 }
 
-function SourcesPanel({ onClose }) {
+function SourcesPanel({ sources, highlightedSourceId, onClose }) {
   return (
-    <aside className="sources-panel" aria-label="Legal sources">
+    <aside className="sources-panel" aria-label="Legal text used for this answer">
       <div className="sources-heading">
         <div>
-          <h2>Sources</h2>
-          <p>Verified legal text for this answer.</p>
+          <h2>Legal text used for this answer</h2>
         </div>
         <button
           type="button"
@@ -351,11 +350,54 @@ function SourcesPanel({ onClose }) {
           <X size={18} />
         </button>
       </div>
-      <p className="source-disclaimer">
-        Verified legal documents are not connected in this release. Responses do not include
-        verified statutory citations.
-      </p>
+      {sources.length === 0 ? (
+        <p className="source-empty">No matching legal text was found for this answer.</p>
+      ) : (
+        sources.map((source) => (
+          <article
+            className={`source-card${String(source.id) === highlightedSourceId ? ' is-highlighted' : ''}`}
+            id={`source-${source.id}`}
+            key={source.id}
+            tabIndex={-1}
+          >
+            <div className="source-card-title">
+              <strong lang="en" dir="auto">{source.title}</strong>
+              <span dir="auto">Page {source.page}</span>
+            </div>
+            <p lang="en" dir="auto">{source.excerpt}</p>
+          </article>
+        ))
+      )}
     </aside>
+  );
+}
+
+function AnswerContent({ content, sources, language, onCitationClick }) {
+  const sourceIds = new Set(sources.map((source) => Number(source.id)));
+  const parts = content.split(/(\[\d+\])/g);
+  const isUrdu = language === 'ur';
+
+  return (
+    <p lang={language} dir={isUrdu ? 'rtl' : 'auto'}>
+      {parts.map((part, index) => {
+        const citation = part.match(/^\[(\d+)\]$/);
+        if (!citation || !sourceIds.has(Number(citation[1]))) {
+          return <span key={index}>{part}</span>;
+        }
+        return (
+          <button
+            type="button"
+            className="citation-chip"
+            key={index}
+            dir="ltr"
+            aria-label={`Go to source ${citation[1]}`}
+            onClick={() => onCitationClick(citation[1])}
+          >
+            {part}
+          </button>
+        );
+      })}
+    </p>
   );
 }
 
@@ -447,6 +489,7 @@ export default function ConsultationPage({
   const [feedbackSent, setFeedbackSent] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [sourcesOpen, setSourcesOpen] = useState(true);
+  const [highlightedSourceId, setHighlightedSourceId] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [voiceState, setVoiceState] = useState('');
   const [toast, setToast] = useState('');
@@ -473,6 +516,13 @@ export default function ConsultationPage({
   const recognitionRef = useRef(null);
   const initialSentRef = useRef('');
   const textScale = preferences.textScale;
+
+  useEffect(() => {
+    if (!highlightedSourceId || !sourcesOpen) return;
+    document
+      .getElementById(`source-${highlightedSourceId}`)
+      ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [highlightedSourceId, sourcesOpen, chat.sources]);
 
   useEffect(() => {
     if (isKiosk) return undefined;
@@ -510,6 +560,7 @@ export default function ConsultationPage({
       setCurrentQuestion(trimmed);
       setToast('');
       setSidebarOpen(false);
+      setHighlightedSourceId('');
       const sent = await sendChatMessage({
         content: trimmed,
         language: languageCodes[preferences.language] || 'en',
@@ -801,7 +852,19 @@ export default function ConsultationPage({
             )}
             {chat.messages.map((message) => (
               <ConversationMessage role={message.role} key={message.id}>
-                <p>{message.content || (message.pending ? 'Preparing a response…' : '')}</p>
+                {message.role === 'assistant' ? (
+                  <AnswerContent
+                    content={message.content || (message.pending ? 'Preparing a response…' : '')}
+                    sources={message.sources || []}
+                    language={languageCodes[preferences.language] || 'en'}
+                    onCitationClick={(sourceId) => {
+                      setHighlightedSourceId(sourceId);
+                      setSourcesOpen(true);
+                    }}
+                  />
+                ) : (
+                  <p>{message.content}</p>
+                )}
                 {message.role === 'assistant' && message.id && !message.pending && (
                   <>
                     <div className="answer-actions">
@@ -944,7 +1007,11 @@ export default function ConsultationPage({
           )}
         </main>
         {sourcesOpen ? (
-          <SourcesPanel onClose={() => setSourcesOpen(false)} />
+          <SourcesPanel
+            sources={chat.sources}
+            highlightedSourceId={highlightedSourceId}
+            onClose={() => setSourcesOpen(false)}
+          />
         ) : (
           <button type="button" className="sources-reopen" onClick={() => setSourcesOpen(true)}>
             <BookOpen size={16} /> Sources

@@ -2229,6 +2229,34 @@ a {
 
 .conversation-bubble p {
   margin: 0 0 8px;
+  white-space: pre-line;
+}
+
+.citation-chip {
+  display: inline-flex;
+  min-width: 22px;
+  min-height: 20px;
+  align-items: center;
+  justify-content: center;
+  margin-inline: 2px;
+  padding: 1px 5px;
+  border: 1px solid #c9dbc6;
+  border-radius: 999px;
+  background: #edf5ea;
+  color: #355d39;
+  font: inherit;
+  font-size: 0.78em;
+  line-height: 1;
+  direction: ltr;
+  unicode-bidi: isolate;
+  vertical-align: baseline;
+  cursor: pointer;
+}
+
+.citation-chip:hover,
+.citation-chip:focus-visible {
+  border-color: #779b72;
+  background: #dcebd8;
 }
 
 .message-label {
@@ -2596,6 +2624,22 @@ a {
   border: 1px solid #e0e8de;
   border-radius: 10px;
   background: #fcfdfb;
+}
+
+.source-card.is-highlighted {
+  border-color: #779b72;
+  background: #f0f7ed;
+  box-shadow: 0 0 0 2px #dcebd8;
+}
+
+.source-empty {
+  margin: 0;
+  padding: 12px;
+  border-radius: 8px;
+  background: #f5f7f3;
+  color: #657064;
+  font-size: 10px;
+  line-height: 1.5;
 }
 
 .source-card-title {

@@ -6,6 +6,9 @@ from typing import Protocol
 class RetrievedPassage:
     content: str
     source: str | None = None
+    title: str | None = None
+    page: str | int | None = None
+    relevance: float | None = None
 
 
 class Retriever(Protocol):

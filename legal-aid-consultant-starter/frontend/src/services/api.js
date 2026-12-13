@@ -129,6 +129,9 @@ export async function streamChat(payload, onEvent, { signal } = {}) {
       }
       throw error;
     }
+    if (event === 'meta' || event === 'done') {
+      parsed.sources = Array.isArray(parsed.sources) ? parsed.sources : [];
+    }
     onEvent({ event, data: parsed });
   }
 
