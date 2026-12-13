@@ -34,6 +34,24 @@ LEGAL_DISCLAIMERS = {
     "ur-Latn": "Yeh aam maloomat hain, qanooni mashwara nahin.",
     "pa": "ایہہ عام معلومات نیں، قانونی مشورہ نہیں۔",
 }
+NO_ACTION_STEPS = {
+    "en": (
+        "The retrieved law text does not give a next step. A lawyer or "
+        "legal-aid office can help."
+    ),
+    "ur": (
+        "حاصل شدہ قانونی متن اگلا قدم نہیں بتاتا۔ وکیل یا قانونی امداد کا دفتر "
+        "مدد کر سکتا ہے۔"
+    ),
+    "ur-Latn": (
+        "Mila hua qanooni matn agla qadam nahin batata. Wakeel ya legal-aid "
+        "daftar madad kar sakta hai."
+    ),
+    "pa": (
+        "ملے قانونی متن وچ اگلا قدم نہیں دتا گیا۔ وکیل یا قانونی امداد دا دفتر "
+        "مدد کر سکدا اے۔"
+    ),
+}
 LANGUAGE_NAMES = {
     "en": "English",
     "ur": "Urdu",
@@ -64,6 +82,31 @@ RELEVANCE_STOPWORDS = {
     "who",
     "with",
     "you",
+}
+PAYMENT_TERMS = {
+    "pay",
+    "paid",
+    "payment",
+    "remuneration",
+    "salary",
+    "wage",
+    "wages",
+}
+NONPAYMENT_TERMS = {
+    "delayed",
+    "didn",
+    "failed",
+    "hasn",
+    "haven",
+    "isn",
+    "late",
+    "missing",
+    "never",
+    "not",
+    "unpaid",
+    "withheld",
+    "withholding",
+    "without",
 }
 
 
@@ -169,6 +212,28 @@ class ChatContext:
     question: str
     user_message: Message
     history: list[LLMMessage]
+
+
+def build_retrieval_query(context: ChatContext) -> str:
+    recent_user_turns = [
+        message.content[-300:]
+        for message in context.history
+        if message.role == "user"
+    ][-3:]
+    topic = context.category_label or context.category_slug
+    query_parts = [
+        *recent_user_turns,
+        context.question,
+        topic.replace("-", " ") if topic else "",
+    ]
+    combined = " ".join(part for part in query_parts if part)
+    words = {word.casefold() for word in re.findall(r"\w+", combined)}
+    if words & PAYMENT_TERMS and words & NONPAYMENT_TERMS:
+        combined = (
+            f"{combined} unpaid wages salary not paid employer payment of wages "
+            "wages due salary arrears"
+        )
+    return combined[:3000]
 
 
 class ChatService:
@@ -354,27 +419,28 @@ class ChatService:
         )
 
     async def stream(self, context: ChatContext) -> AsyncIterator[dict[str, object]]:
+        retrieval_query = build_retrieval_query(context)
         try:
             retrieved = await self._retriever.retrieve(
-                context.question,
+                retrieval_query,
                 context.category_slug,
                 context.language,
             )
             relevant = [
                 passage
                 for passage in retrieved
-                if has_relevant_passage(context.question, passage)
+                if has_relevant_passage(retrieval_query, passage)
             ]
             if context.category_slug is not None and not relevant:
                 retrieved = await self._retriever.retrieve(
-                    context.question,
+                    retrieval_query,
                     None,
                     context.language,
                 )
                 relevant = [
                     passage
                     for passage in retrieved
-                    if has_relevant_passage(context.question, passage)
+                    if has_relevant_passage(retrieval_query, passage)
                 ]
         except Exception:
             logger.exception(
@@ -475,6 +541,7 @@ class ChatService:
                     context.conversation_id,
                     "assistant",
                     answer,
+                    sources=sources,
                 )
                 conversation = await ConversationRepository.get_owned(
                     session,
@@ -513,11 +580,12 @@ class ChatService:
         }
 
     @staticmethod
-    def _message_payload(message: Message) -> dict[str, str]:
+    def _message_payload(message: Message) -> dict[str, object]:
         return {
             "id": str(message.id),
             "role": message.role,
             "content": message.content,
+            "sources": getattr(message, "sources", None) or [],
             "created_at": message.created_at.isoformat(),
         }
 
@@ -543,11 +611,19 @@ class ChatService:
             "term in a few words. Keep the whole answer to about 100 words: first "
             "one short answer sentence, then 2 to 4 short steps under a heading "
             "that means 'What you can do' in that language, then the disclaimer. "
-            "Put the matching [n] marker immediately "
-            "after every claim supported by a passage. Never include document "
-            "titles or page numbers in the answer. If the passages do not support "
-            "an answer, say that simply and suggest contacting a lawyer or legal-aid "
-            "office. Keep the same simple style in the user's language. "
+            "The answer and every step must come only from the numbered passages. "
+            "Prefer concrete details present in them, such as who to apply to, "
+            "time limits, forms, and rules about unpaid wages. Do not add generic "
+            "advice such as talking to an employer or filing a claim unless a "
+            "passage says to do that. Do not replace an unpaid-salary question "
+            "with minimum-wage information unless the passages directly support "
+            "that answer. If the passages give no actionable step, say exactly "
+            f"'{NO_ACTION_STEPS[context.language]}' instead of inventing steps. "
+            "Put the matching [n] marker immediately after every supported claim. "
+            "Never include document titles or page numbers in the answer. If the "
+            "passages do not support an answer, say so simply and suggest contacting "
+            "a lawyer or legal-aid office. Keep the same simple style in the user's "
+            "language. "
             f"End with exactly: {LEGAL_DISCLAIMERS[context.language]}"
         )
         if not retrieved:

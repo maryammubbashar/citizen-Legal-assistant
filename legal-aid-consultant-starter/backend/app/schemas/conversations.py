@@ -37,6 +37,7 @@ class MessageOut(BaseModel):
     id: UUID
     role: Literal["user", "assistant"]
     content: str
+    sources: list[dict[str, object]] = Field(default_factory=list)
     created_at: datetime
 
 

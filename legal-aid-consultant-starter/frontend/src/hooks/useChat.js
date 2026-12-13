@@ -5,7 +5,6 @@ export default function useChat() {
   const [conversationId, setConversationId] = useState(null);
   const [category, setCategory] = useState(null);
   const [messages, setMessages] = useState([]);
-  const [sources, setSources] = useState([]);
   const [streaming, setStreaming] = useState(false);
   const [error, setError] = useState('');
   const controllerRef = useRef(null);
@@ -28,12 +27,9 @@ export default function useChat() {
       controllerRef.current?.abort();
       controllerRef.current = controller;
       setError('');
-      setSources([]);
       setStreaming(true);
       setMessages((current) => [
-        ...current.map((message) =>
-          message.role === 'assistant' ? { ...message, sources: [] } : message,
-        ),
+        ...current,
         {
           id: localUserId,
           role: 'user',
@@ -62,7 +58,6 @@ export default function useChat() {
               const responseSources = Array.isArray(data.sources) ? data.sources : [];
               setConversationId(data.conversation_id);
               setCategory(data.category || null);
-              setSources(responseSources);
               setMessages((current) =>
                 current.map((message) => {
                   if (message.id === localUserId) return data.message;
@@ -133,10 +128,14 @@ export default function useChat() {
     setError('');
     setStreaming(false);
     setConversationId(id);
-    setSources([]);
     try {
       const result = await getConversationMessages(id, { limit: 100 });
-      setMessages(result.items);
+      setMessages(
+        result.items.map((message) => ({
+          ...message,
+          sources: Array.isArray(message.sources) ? message.sources : [],
+        })),
+      );
       return true;
     } catch (requestError) {
       setError(requestError.message || 'Could not load this conversation.');
@@ -150,7 +149,6 @@ export default function useChat() {
     setConversationId(null);
     setCategory(null);
     setMessages([]);
-    setSources([]);
     setError('');
     setStreaming(false);
   }, []);
@@ -159,7 +157,6 @@ export default function useChat() {
     conversationId,
     category,
     messages,
-    sources,
     streaming,
     error,
     sendMessage,

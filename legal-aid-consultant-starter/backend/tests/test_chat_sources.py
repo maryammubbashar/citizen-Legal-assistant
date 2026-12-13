@@ -9,11 +9,13 @@ from app.db.repositories import ConversationRepository, MessageRepository
 from app.services.chat import (
     ChatContext,
     ChatService,
+    build_retrieval_query,
     build_sources_payload,
     clean_citation_markers,
     has_relevant_passage,
 )
 from app.services.chroma_retriever import CATEGORY_MAPPING, ChromaHybridRetriever
+from app.services.llm.base import LLMMessage
 from app.services.retrieval import RetrievedPassage
 
 
@@ -60,6 +62,31 @@ def test_relevance_check_rejects_low_score_without_matching_terms():
             relevance=0.01,
         ),
     )
+
+
+def test_retrieval_query_expands_unpaid_salary_terms_and_includes_context():
+    context = ChatContext(
+        user_id=uuid4(),
+        conversation_id=uuid4(),
+        category_slug="employer-labour",
+        category_label="Employer and Labour",
+        category_confidence=0.9,
+        category_source="ai",
+        language="en",
+        question="My employer is not giving me salary",
+        user_message=SimpleNamespace(),
+        history=[
+            LLMMessage(role="user", content="I work at a factory."),
+            LLMMessage(role="assistant", content="Understood."),
+        ],
+    )
+
+    query = build_retrieval_query(context)
+
+    assert "My employer is not giving me salary" in query
+    assert "Employer and Labour" in query
+    assert "I work at a factory." in query
+    assert "unpaid wages salary not paid employer" in query
 
 
 def test_chroma_retriever_searches_all_domains_and_forwards_metadata(monkeypatch):
@@ -191,11 +218,12 @@ def test_sources_are_sent_in_meta_and_invalid_answer_markers_are_removed(monkeyp
         async def stream(self, messages, system_instruction):
             yield "A tenant may ask the rent tribunal [1] [9]."
 
-    async def create_message(session, conversation_id, role, content):
+    async def create_message(session, conversation_id, role, content, sources=None):
         return SimpleNamespace(
             id=uuid4(),
             role=role,
             content=content,
+            sources=sources or [],
             created_at=datetime.now(UTC),
         )
 
@@ -254,3 +282,4 @@ def test_sources_are_sent_in_meta_and_invalid_answer_markers_are_removed(monkeyp
     ]
     assert "[1]" in done["message"]["content"]
     assert "[9]" not in done["message"]["content"]
+    assert done["message"]["sources"] == meta["sources"]

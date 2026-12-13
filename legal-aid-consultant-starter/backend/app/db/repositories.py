@@ -104,11 +104,13 @@ class MessageRepository:
         conversation_id: UUID,
         role: str,
         content: str,
+        sources: list[dict[str, object]] | None = None,
     ) -> Message:
         message = Message(
             conversation_id=conversation_id,
             role=role,
             content=content,
+            sources=sources or [],
         )
         session.add(message)
         await session.flush()

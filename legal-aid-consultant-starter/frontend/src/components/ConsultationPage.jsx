@@ -20,6 +20,7 @@ import useChat from '../hooks/useChat';
 import useConversations from '../hooks/useConversations';
 import useLegalCategories from '../hooks/useLegalCategories';
 import { overrideConversationCategory, sendFeedback as postFeedback } from '../services/api';
+import { getCitationSelection, getSourcesMessage } from '../utils/messageSources';
 
 const defaultLanguages = [
   { code: 'ur', name: 'اردو' },
@@ -489,6 +490,7 @@ export default function ConsultationPage({
   const [feedbackSent, setFeedbackSent] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [sourcesOpen, setSourcesOpen] = useState(true);
+  const [selectedSourcesMessageId, setSelectedSourcesMessageId] = useState(null);
   const [highlightedSourceId, setHighlightedSourceId] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [voiceState, setVoiceState] = useState('');
@@ -516,13 +518,15 @@ export default function ConsultationPage({
   const recognitionRef = useRef(null);
   const initialSentRef = useRef('');
   const textScale = preferences.textScale;
+  const sourcesMessage = getSourcesMessage(chat.messages, selectedSourcesMessageId);
+  const displayedSources = sourcesMessage?.sources || [];
 
   useEffect(() => {
     if (!highlightedSourceId || !sourcesOpen) return;
     document
       .getElementById(`source-${highlightedSourceId}`)
       ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }, [highlightedSourceId, sourcesOpen, chat.sources]);
+  }, [highlightedSourceId, sourcesOpen, selectedSourcesMessageId]);
 
   useEffect(() => {
     if (isKiosk) return undefined;
@@ -560,6 +564,7 @@ export default function ConsultationPage({
       setCurrentQuestion(trimmed);
       setToast('');
       setSidebarOpen(false);
+      setSelectedSourcesMessageId(null);
       setHighlightedSourceId('');
       const sent = await sendChatMessage({
         content: trimmed,
@@ -674,6 +679,8 @@ export default function ConsultationPage({
   }
 
   async function selectConversation(conversation) {
+    setSelectedSourcesMessageId(null);
+    setHighlightedSourceId('');
     const loaded = await chat.loadConversation(conversation.id);
     if (loaded) {
       setCurrentQuestion(conversation.title);
@@ -858,7 +865,10 @@ export default function ConsultationPage({
                     sources={message.sources || []}
                     language={languageCodes[preferences.language] || 'en'}
                     onCitationClick={(sourceId) => {
-                      setHighlightedSourceId(sourceId);
+                      const selection = getCitationSelection(message, sourceId);
+                      if (!selection) return;
+                      setSelectedSourcesMessageId(selection.messageId);
+                      setHighlightedSourceId(selection.sourceId);
                       setSourcesOpen(true);
                     }}
                   />
@@ -1008,7 +1018,7 @@ export default function ConsultationPage({
         </main>
         {sourcesOpen ? (
           <SourcesPanel
-            sources={chat.sources}
+            sources={displayedSources}
             highlightedSourceId={highlightedSourceId}
             onClose={() => setSourcesOpen(false)}
           />
