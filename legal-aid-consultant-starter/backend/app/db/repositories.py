@@ -105,12 +105,14 @@ class MessageRepository:
         role: str,
         content: str,
         sources: list[dict[str, object]] | None = None,
+        message_type: str = "answer",
     ) -> Message:
         message = Message(
             conversation_id=conversation_id,
             role=role,
             content=content,
             sources=sources or [],
+            message_type=message_type,
         )
         session.add(message)
         await session.flush()
@@ -162,7 +164,34 @@ class MessageRepository:
             .order_by(Message.created_at.desc(), Message.id.desc())
             .limit(limit)
         )
-        return list(reversed(result.all()))
+        messages = list(reversed(result.all()))
+        first_user_message = await session.scalar(
+            select(Message)
+            .where(
+                Message.conversation_id == conversation_id,
+                Message.role == "user",
+            )
+            .order_by(Message.created_at, Message.id)
+            .limit(1)
+        )
+        if first_user_message and all(
+            message.id != first_user_message.id for message in messages
+        ):
+            messages.insert(0, first_user_message)
+        return messages
+
+    @staticmethod
+    async def count_clarifications(
+        session: AsyncSession,
+        conversation_id: UUID,
+    ) -> int:
+        result = await session.scalar(
+            select(func.count(Message.id)).where(
+                Message.conversation_id == conversation_id,
+                Message.message_type == "clarification",
+            )
+        )
+        return int(result or 0)
 
     @staticmethod
     async def get_assistant_owned(

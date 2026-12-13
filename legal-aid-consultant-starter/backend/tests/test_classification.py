@@ -52,8 +52,15 @@ def test_classifies_valid_active_slug_and_sends_structured_schema():
         "properties": {
             "category": {"type": "STRING"},
             "confidence": {"type": "NUMBER"},
+            "needs_clarification": {"type": "BOOLEAN"},
+            "clarifying_question": {"type": "STRING"},
         },
-        "required": ["category", "confidence"],
+        "required": [
+            "category",
+            "confidence",
+            "needs_clarification",
+            "clarifying_question",
+        ],
     }
     assert not _contains_schema_key(provider.response_schema, "additionalProperties")
     assert not _contains_schema_key(provider.response_schema, "additional_properties")
@@ -91,9 +98,75 @@ def test_treats_low_confidence_as_unknown():
     assert result.confidence == 0.59
 
 
-def test_rejects_malformed_json():
-    with pytest.raises(CategoryClassificationError):
-        classify('{"category":"tenant-property",')
+def test_malformed_json_defaults_to_answering():
+    result, _ = classify('{"category":"tenant-property",')
+
+    assert result.category_slug is None
+    assert result.needs_clarification is False
+    assert result.clarifying_question == ""
+
+
+@pytest.mark.parametrize(
+    ("fields", "expected"),
+    [
+        (
+            '"needs_clarification":true,"clarifying_question":"What happened?"',
+            True,
+        ),
+        (
+            '"needs_clarification":false,"clarifying_question":""',
+            False,
+        ),
+    ],
+)
+def test_classifies_clarification_flag(fields, expected):
+    result, _ = classify(
+        '{"category":"tenant-property","confidence":0.9,' + fields + '}'
+    )
+
+    assert result.needs_clarification is expected
+    assert result.clarifying_question == (
+        "What happened?" if expected else ""
+    )
+
+
+def test_unclear_then_clear_sequence_uses_prior_clarification_messages():
+    provider = StubProvider(
+        '{"category":"unknown","confidence":0.9,'
+        '"needs_clarification":true,'
+        '"clarifying_question":"What did your landlord do?"}'
+    )
+    service = CategoryClassificationService(provider, 0.6)
+    history = [
+        LLMMessage(role="user", content="My landlord is bad."),
+    ]
+
+    first = asyncio.run(service.classify(history, ["tenant-property"], language="en"))
+
+    assert first.needs_clarification is True
+    provider.response = (
+        '{"category":"tenant-property","confidence":0.9,'
+        '"needs_clarification":false,"clarifying_question":""}'
+    )
+    follow_up = [
+        *history,
+        LLMMessage(
+            role="assistant",
+            content="What did your landlord do?",
+        ),
+        LLMMessage(
+            role="user",
+            content="He changed the locks while my things were inside.",
+        ),
+    ]
+
+    second = asyncio.run(
+        service.classify(follow_up, ["tenant-property"], language="en")
+    )
+
+    assert second.needs_clarification is False
+    assert second.category_slug == "tenant-property"
+    assert provider.messages == follow_up
 
 
 @pytest.mark.parametrize(

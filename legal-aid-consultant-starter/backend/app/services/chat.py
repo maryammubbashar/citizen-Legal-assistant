@@ -52,6 +52,13 @@ NO_ACTION_STEPS = {
         "مدد کر سکدا اے۔"
     ),
 }
+MISSING_DETAIL_PREFIXES = {
+    "en": "The detail still missing is: ",
+    "ur": "ابھی یہ بات واضح نہیں: ",
+    "ur-Latn": "Abhi yeh baat wazeh nahin: ",
+    "pa": "ہن وی ایہہ گل واضح نہیں: ",
+}
+MAX_CLARIFICATION_QUESTIONS = 3
 LANGUAGE_NAMES = {
     "en": "English",
     "ur": "Urdu",
@@ -181,6 +188,17 @@ def no_support_answer(language: str) -> str:
     return f"{messages[language]}\n\n{LEGAL_DISCLAIMERS[language]}"
 
 
+def format_clarifying_question(question: str, language: str) -> str:
+    question = " ".join(question.split())
+    end = re.search(r"[?؟.!۔]", question)
+    if end:
+        question = question[: end.start()]
+    question = question.strip(" \t\r\n.。!?؟")
+    if len(question) > 180:
+        question = question[:180].rsplit(" ", 1)[0]
+    return f"{question}{'؟' if language == 'ur' else '?'}" if question else ""
+
+
 def resolve_category_assignment(
     classification: CategoryClassificationResult,
     current_category_slug: str | None,
@@ -212,14 +230,18 @@ class ChatContext:
     question: str
     user_message: Message
     history: list[LLMMessage]
+    needs_clarification: bool = False
+    clarifying_question: str = ""
+    clarification_count: int = 0
 
 
 def build_retrieval_query(context: ChatContext) -> str:
-    recent_user_turns = [
+    user_turns = [
         message.content[-300:]
         for message in context.history
         if message.role == "user"
-    ][-3:]
+    ]
+    recent_user_turns = list(dict.fromkeys([*user_turns[:1], *user_turns[-3:]]))
     topic = context.category_label or context.category_slug
     query_parts = [
         *recent_user_turns,
@@ -262,6 +284,7 @@ class ChatService:
             "authenticated",
             user_id,
         ) as session:
+            clarification_count = 0
             active_categories = {
                 category.slug: category
                 for category in await CategoryRepository.list_active(session)
@@ -279,6 +302,10 @@ class ChatService:
                     )
                 history = await MessageRepository.recent_for_chat(
                     session, conversation.id
+                )
+                clarification_count = await MessageRepository.count_clarifications(
+                    session,
+                    conversation.id,
                 )
                 current_category_slug = (
                     conversation.category_slug
@@ -321,6 +348,7 @@ class ChatService:
                 classification_messages,
                 list(active_categories),
                 current_category_slug,
+                payload.language,
             )
         except CategoryClassificationError as exc:
             logger.warning(
@@ -416,9 +444,86 @@ class ChatService:
             question=payload.question,
             user_message=user_message,
             history=bounded_history,
+            needs_clarification=classification.needs_clarification,
+            clarifying_question=classification.clarifying_question,
+            clarification_count=clarification_count,
         )
 
     async def stream(self, context: ChatContext) -> AsyncIterator[dict[str, object]]:
+        clarifying_question = format_clarifying_question(
+            context.clarifying_question,
+            context.language,
+        )
+        if (
+            context.needs_clarification
+            and context.clarification_count < MAX_CLARIFICATION_QUESTIONS
+            and clarifying_question
+        ):
+            try:
+                async with transaction_session(
+                    self._session_factory,
+                    "authenticated",
+                    context.user_id,
+                ) as session:
+                    assistant_message = await MessageRepository.create(
+                        session,
+                        context.conversation_id,
+                        "assistant",
+                        clarifying_question,
+                        message_type="clarification",
+                    )
+                    conversation = await ConversationRepository.get_owned(
+                        session,
+                        context.conversation_id,
+                        context.user_id,
+                    )
+                    if conversation is not None:
+                        await ConversationRepository.touch(conversation)
+            except SQLAlchemyError:
+                logger.error(
+                    "Clarification message could not be saved",
+                    extra={
+                        "user_id": str(context.user_id),
+                        "conversation_id": str(context.conversation_id),
+                    },
+                )
+                yield {
+                    "event": "error",
+                    "data": {
+                        "code": "message_save_failed",
+                        "message": (
+                            "The response could not be saved. Please try again."
+                        ),
+                    },
+                }
+                return
+
+            yield {
+                "event": "meta",
+                "data": {
+                    "type": "clarification",
+                    "conversation_id": str(context.conversation_id),
+                    "message": self._message_payload(context.user_message),
+                    "category": {
+                        "slug": context.category_slug,
+                        "label": context.category_label,
+                        "confidence": context.category_confidence,
+                        "source": context.category_source,
+                    },
+                    "sources": [],
+                },
+            }
+            yield {"event": "token", "data": {"text": clarifying_question}}
+            yield {
+                "event": "done",
+                "data": {
+                    "conversation_id": str(context.conversation_id),
+                    "message": self._message_payload(assistant_message),
+                    "sources": [],
+                },
+            }
+            return
+
         retrieval_query = build_retrieval_query(context)
         try:
             retrieved = await self._retriever.retrieve(
@@ -454,6 +559,7 @@ class ChatService:
             "event": "meta",
             "data": {
                 "conversation_id": str(context.conversation_id),
+                "type": "answer",
                 "message": self._message_payload(context.user_message),
                 "category": {
                     "slug": context.category_slug,
@@ -466,7 +572,21 @@ class ChatService:
         }
 
         if not relevant:
+            missing_detail = (
+                clarifying_question
+                if context.clarification_count >= MAX_CLARIFICATION_QUESTIONS
+                and context.needs_clarification
+                else ""
+            )
             answer = no_support_answer(context.language)
+            if missing_detail:
+                base_answer, disclaimer = answer.split("\n\n", 1)
+                answer = (
+                    f"{base_answer} "
+                    f"{MISSING_DETAIL_PREFIXES[context.language]}"
+                    f"{missing_detail.rstrip('?!؟۔.')}."
+                    f"\n\n{disclaimer}"
+                )
             yield {"event": "token", "data": {"text": answer}}
         else:
             messages = [
@@ -492,6 +612,7 @@ class ChatService:
                     extra={
                         "user_id": str(context.user_id),
                         "conversation_id": str(context.conversation_id),
+                        "type": "answer",
                     },
                 )
                 yield {
@@ -585,6 +706,7 @@ class ChatService:
             "id": str(message.id),
             "role": message.role,
             "content": message.content,
+            "message_type": getattr(message, "message_type", "answer"),
             "sources": getattr(message, "sources", None) or [],
             "created_at": message.created_at.isoformat(),
         }
@@ -605,6 +727,8 @@ class ChatService:
             "Punjab and Federal law in Pakistan. You provide general information "
             "only; you are not a lawyer and do not give legal advice. "
             f"Answer in {language}. The detected topic is {category}. "
+            "Use the full conversation history, including the original question "
+            "and the user's later answers to clarification questions. "
             "Use ONLY the numbered legal passages below for legal claims. Never "
             "use outside knowledge or guess. Write in plain, simple language at "
             "about a grade 6 reading level. Avoid legal jargon; explain any legal "
@@ -612,6 +736,7 @@ class ChatService:
             "one short answer sentence, then 2 to 4 short steps under a heading "
             "that means 'What you can do' in that language, then the disclaimer. "
             "The answer and every step must come only from the numbered passages. "
+            "Do not ask follow-up questions in an answer response. "
             "Prefer concrete details present in them, such as who to apply to, "
             "time limits, forms, and rules about unpaid wages. Do not add generic "
             "advice such as talking to an employer or filing a claim unless a "
@@ -626,6 +751,21 @@ class ChatService:
             "language. "
             f"End with exactly: {LEGAL_DISCLAIMERS[context.language]}"
         )
+        if context.clarification_count >= MAX_CLARIFICATION_QUESTIONS:
+            instruction += (
+                " Three clarification questions have already been asked in this "
+                "conversation. Do not ask another question. Give what information "
+                "the passages support. "
+            )
+            if context.needs_clarification and context.clarifying_question:
+                instruction += (
+                    "State what key fact is still missing. "
+                    "The missing detail is represented by this question; state it "
+                    "as missing information, not as a question: "
+                    f"{context.clarifying_question} "
+                )
+            else:
+                instruction += "Do not invent a missing fact if none is needed. "
         if not retrieved:
             return instruction
 

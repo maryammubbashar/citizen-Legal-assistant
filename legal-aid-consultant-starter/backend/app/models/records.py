@@ -122,6 +122,12 @@ class Conversation(Base):
 
 class Message(Base):
     __tablename__ = "messages"
+    __table_args__ = (
+        CheckConstraint(
+            "message_type IN ('answer', 'clarification')",
+            name="messages_type_check",
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(
         PostgreSQLUUID(as_uuid=True),
@@ -138,6 +144,11 @@ class Message(Base):
         JSONB,
         default=list,
         server_default=text("'[]'::jsonb"),
+    )
+    message_type: Mapped[str] = mapped_column(
+        Text,
+        default="answer",
+        server_default=text("'answer'"),
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()

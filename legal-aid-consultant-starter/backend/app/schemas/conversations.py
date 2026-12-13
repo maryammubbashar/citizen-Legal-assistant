@@ -38,6 +38,7 @@ class MessageOut(BaseModel):
     role: Literal["user", "assistant"]
     content: str
     sources: list[dict[str, object]] = Field(default_factory=list)
+    message_type: Literal["answer", "clarification"] = "answer"
     created_at: datetime
 
 

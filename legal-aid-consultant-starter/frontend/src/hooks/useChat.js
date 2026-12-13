@@ -62,7 +62,12 @@ export default function useChat() {
                 current.map((message) => {
                   if (message.id === localUserId) return data.message;
                   if (message.id === localAssistantId) {
-                    return { ...message, sources: responseSources };
+                    return {
+                      ...message,
+                      message_type:
+                        data.type === 'clarification' ? 'clarification' : 'answer',
+                      sources: responseSources,
+                    };
                   }
                   return message;
                 }),

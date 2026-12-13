@@ -17,6 +17,8 @@ class CategoryClassificationOutput(BaseModel):
 
     category: str = Field(min_length=1, max_length=80)
     confidence: float = Field(ge=0, le=1)
+    needs_clarification: bool = False
+    clarifying_question: str = ""
 
     @field_validator("category")
     @classmethod
@@ -40,8 +42,15 @@ CATEGORY_CLASSIFICATION_SCHEMA: dict[str, object] = {
     "properties": {
         "category": {"type": "STRING"},
         "confidence": {"type": "NUMBER"},
+        "needs_clarification": {"type": "BOOLEAN"},
+        "clarifying_question": {"type": "STRING"},
     },
-    "required": ["category", "confidence"],
+    "required": [
+        "category",
+        "confidence",
+        "needs_clarification",
+        "clarifying_question",
+    ],
 }
 
 
@@ -49,6 +58,8 @@ CATEGORY_CLASSIFICATION_SCHEMA: dict[str, object] = {
 class CategoryClassificationResult:
     category_slug: str | None
     confidence: float
+    needs_clarification: bool = False
+    clarifying_question: str = ""
 
 
 class CategoryClassificationService:
@@ -67,6 +78,7 @@ class CategoryClassificationService:
         messages: list[LLMMessage],
         active_slugs: list[str],
         current_category_slug: str | None = None,
+        language: str = "en",
     ) -> CategoryClassificationResult:
         allowed_slugs = sorted(set(active_slugs))
         if not allowed_slugs:
@@ -74,16 +86,29 @@ class CategoryClassificationService:
 
         raw_result = await self._provider.generate_structured(
             messages,
-            self._system_instruction(allowed_slugs, current_category_slug),
+            self._system_instruction(
+                allowed_slugs,
+                current_category_slug,
+                language,
+            ),
             CATEGORY_CLASSIFICATION_SCHEMA,
         )
         try:
-            output = CategoryClassificationOutput.model_validate(json.loads(raw_result))
-        except (json.JSONDecodeError, TypeError, ValidationError) as exc:
+            data = json.loads(raw_result)
+        except (json.JSONDecodeError, TypeError):
+            return CategoryClassificationResult(category_slug=None, confidence=0.0)
+
+        try:
+            output = CategoryClassificationOutput.model_validate(data)
+        except ValidationError as exc:
             raise CategoryClassificationError(
                 "The category classifier returned invalid structured data."
             ) from exc
 
+        needs_clarification = (
+            output.needs_clarification and bool(output.clarifying_question.strip())
+        )
+        clarifying_question = output.clarifying_question.strip()
         if (
             output.category == "unknown"
             or output.category not in allowed_slugs
@@ -92,25 +117,43 @@ class CategoryClassificationService:
             return CategoryClassificationResult(
                 category_slug=None,
                 confidence=output.confidence,
+                needs_clarification=needs_clarification,
+                clarifying_question=clarifying_question,
             )
 
         return CategoryClassificationResult(
             category_slug=output.category,
             confidence=output.confidence,
+            needs_clarification=needs_clarification,
+            clarifying_question=clarifying_question,
         )
 
     @staticmethod
     def _system_instruction(
         active_slugs: list[str],
         current_category_slug: str | None,
+        language: str,
     ) -> str:
+        language_names = {
+            "en": "English",
+            "ur": "Urdu",
+            "ur-Latn": "Roman Urdu",
+            "pa": "Punjabi",
+        }
         return (
             "Classify the latest user message into exactly one active legal category. "
             "Use prior conversation messages and the current category to understand "
             "the latest message. Keep the current category unless the latest message "
             "clearly changes the legal topic. "
-            "Return JSON matching the supplied schema, with category set to one of the "
-            f"active slugs or the literal 'unknown'. Active slugs: "
+            "Set needs_clarification to true only when key facts are missing and "
+            "a useful general answer is not possible, such as a message like "
+            "'my landlord is bad' or 'I need help'. Set it to false if useful "
+            "general information can be given; do not ask for details just to "
+            "make an answer more specific. When true, ask exactly one short, "
+            f"useful question in {language_names[language]}. When false, use an "
+            "empty clarifying_question. "
+            "Return JSON matching the supplied schema, with category set to one "
+            "of the active slugs or the literal 'unknown'. Active slugs: "
             f"{json.dumps(active_slugs)}. Current category: "
             f"{current_category_slug or 'unknown'}. "
             "Do not return labels, explanations, or markdown."

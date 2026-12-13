@@ -283,3 +283,140 @@ def test_sources_are_sent_in_meta_and_invalid_answer_markers_are_removed(monkeyp
     assert "[1]" in done["message"]["content"]
     assert "[9]" not in done["message"]["content"]
     assert done["message"]["sources"] == meta["sources"]
+
+
+def _install_fake_message_storage(monkeypatch):
+    created = []
+
+    async def create_message(
+        session,
+        conversation_id,
+        role,
+        content,
+        sources=None,
+        message_type="answer",
+    ):
+        message = SimpleNamespace(
+            id=uuid4(),
+            role=role,
+            content=content,
+            message_type=message_type,
+            sources=sources or [],
+            created_at=datetime.now(UTC),
+        )
+        created.append(message)
+        return message
+
+    monkeypatch.setattr(MessageRepository, "create", create_message)
+    monkeypatch.setattr(
+        ConversationRepository,
+        "get_owned",
+        AsyncMock(return_value=None),
+    )
+
+    @asynccontextmanager
+    async def fake_transaction_session(*args, **kwargs):
+        yield object()
+
+    monkeypatch.setattr(
+        "app.services.chat.transaction_session",
+        fake_transaction_session,
+    )
+    return created
+
+
+def _clarification_context(count):
+    return ChatContext(
+        user_id=uuid4(),
+        conversation_id=uuid4(),
+        category_slug=None,
+        category_label=None,
+        category_confidence=0,
+        category_source="ai",
+        language="en",
+        question="I need help",
+        user_message=SimpleNamespace(
+            id=uuid4(),
+            role="user",
+            content="I need help",
+            created_at=datetime.now(UTC),
+        ),
+        history=[],
+        needs_clarification=True,
+        clarifying_question="What happened?",
+        clarification_count=count,
+    )
+
+
+def test_clarification_skips_retrieval_and_generation_and_has_no_sources(monkeypatch):
+    created = _install_fake_message_storage(monkeypatch)
+
+    class UnusedRetriever:
+        async def retrieve(self, query, category_slug, language):
+            raise AssertionError("Retrieval must not run for clarification.")
+
+    class UnusedProvider:
+        async def stream(self, messages, system_instruction):
+            raise AssertionError("Generation must not run for clarification.")
+            yield ""
+
+    service = ChatService(
+        session_factory=object(),
+        provider=UnusedProvider(),
+        retriever=UnusedRetriever(),
+    )
+
+    async def collect_events():
+        return [event async for event in service.stream(_clarification_context(2))]
+
+    events = asyncio.run(collect_events())
+
+    assert [event["event"] for event in events] == ["meta", "token", "done"]
+    assert events[0]["data"]["type"] == "clarification"
+    assert events[0]["data"]["sources"] == []
+    assert events[1]["data"]["text"] == "What happened?"
+    assert events[-1]["data"]["message"]["message_type"] == "clarification"
+    assert created[0].message_type == "clarification"
+    assert created[0].sources == []
+
+
+def test_three_previous_clarifications_do_not_block_answer_generation(monkeypatch):
+    created = _install_fake_message_storage(monkeypatch)
+    passage = RetrievedPassage(
+        content="A worker may apply to the labour court.",
+        title="Labour Act",
+        page=4,
+        relevance=0.02,
+    )
+
+    class Retriever:
+        async def retrieve(self, query, category_slug, language):
+            return [passage]
+
+    class Provider:
+        called = False
+
+        async def stream(self, messages, system_instruction):
+            self.called = True
+            assert "Do not ask another question" in system_instruction
+            yield (
+                "A worker may apply to the labour court [1].\n\n"
+                "This is general information, not legal advice."
+            )
+
+    provider = Provider()
+    service = ChatService(
+        session_factory=object(),
+        provider=provider,
+        retriever=Retriever(),
+    )
+
+    async def collect_events():
+        return [event async for event in service.stream(_clarification_context(3))]
+
+    events = asyncio.run(collect_events())
+
+    assert provider.called
+    assert events[0]["data"]["type"] == "answer"
+    assert events[-1]["data"]["message"]["message_type"] == "answer"
+    assert created[0].message_type == "answer"

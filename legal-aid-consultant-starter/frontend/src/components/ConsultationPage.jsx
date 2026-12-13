@@ -335,7 +335,7 @@ function Drawer({ kind, onClose, preferences, onPreferenceChange, languages }) {
   );
 }
 
-function SourcesPanel({ sources, highlightedSourceId, onClose }) {
+function SourcesPanel({ sources, highlightedSourceId, isClarification, onClose }) {
   return (
     <aside className="sources-panel" aria-label="Legal text used for this answer">
       <div className="sources-heading">
@@ -351,7 +351,7 @@ function SourcesPanel({ sources, highlightedSourceId, onClose }) {
           <X size={18} />
         </button>
       </div>
-      {sources.length === 0 ? (
+      {isClarification ? null : sources.length === 0 ? (
         <p className="source-empty">No matching legal text was found for this answer.</p>
       ) : (
         sources.map((source) => (
@@ -515,11 +515,27 @@ export default function ConsultationPage({
   const [kioskTimedOut, setKioskTimedOut] = useState(false);
   const [kioskActivity, setKioskActivity] = useState(0);
   const conversationRef = useRef(null);
+  const questionInputRef = useRef(null);
+  const focusedClarificationRef = useRef(null);
   const recognitionRef = useRef(null);
   const initialSentRef = useRef('');
   const textScale = preferences.textScale;
   const sourcesMessage = getSourcesMessage(chat.messages, selectedSourcesMessageId);
   const displayedSources = sourcesMessage?.sources || [];
+
+  useEffect(() => {
+    const latestAssistant = [...chat.messages]
+      .reverse()
+      .find((message) => message.role === 'assistant');
+    if (
+      latestAssistant?.message_type === 'clarification' &&
+      !latestAssistant.pending &&
+      focusedClarificationRef.current !== latestAssistant.id
+    ) {
+      questionInputRef.current?.focus();
+      focusedClarificationRef.current = latestAssistant.id;
+    }
+  }, [chat.messages]);
 
   useEffect(() => {
     if (!highlightedSourceId || !sourcesOpen) return;
@@ -860,18 +876,23 @@ export default function ConsultationPage({
             {chat.messages.map((message) => (
               <ConversationMessage role={message.role} key={message.id}>
                 {message.role === 'assistant' ? (
-                  <AnswerContent
-                    content={message.content || (message.pending ? 'Preparing a response…' : '')}
-                    sources={message.sources || []}
-                    language={languageCodes[preferences.language] || 'en'}
-                    onCitationClick={(sourceId) => {
-                      const selection = getCitationSelection(message, sourceId);
-                      if (!selection) return;
-                      setSelectedSourcesMessageId(selection.messageId);
-                      setHighlightedSourceId(selection.sourceId);
-                      setSourcesOpen(true);
-                    }}
-                  />
+                  <>
+                    {message.message_type === 'clarification' && (
+                      <span className="message-label">Clarification</span>
+                    )}
+                    <AnswerContent
+                      content={message.content || (message.pending ? 'Preparing a response…' : '')}
+                      sources={message.sources || []}
+                      language={languageCodes[preferences.language] || 'en'}
+                      onCitationClick={(sourceId) => {
+                        const selection = getCitationSelection(message, sourceId);
+                        if (!selection) return;
+                        setSelectedSourcesMessageId(selection.messageId);
+                        setHighlightedSourceId(selection.sourceId);
+                        setSourcesOpen(true);
+                      }}
+                    />
+                  </>
                 ) : (
                   <p>{message.content}</p>
                 )}
@@ -976,6 +997,7 @@ export default function ConsultationPage({
             </label>
             <textarea
               id="conversation-question"
+              ref={questionInputRef}
               value={question}
               onChange={(event) => setQuestion(event.target.value)}
               placeholder="Type your question here…"
@@ -1019,6 +1041,7 @@ export default function ConsultationPage({
         {sourcesOpen ? (
           <SourcesPanel
             sources={displayedSources}
+            isClarification={sourcesMessage?.message_type === 'clarification'}
             highlightedSourceId={highlightedSourceId}
             onClose={() => setSourcesOpen(false)}
           />
