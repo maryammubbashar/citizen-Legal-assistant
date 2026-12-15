@@ -39,6 +39,7 @@ export default function useChat() {
         {
           id: localAssistantId,
           role: 'assistant',
+          speech_language: language,
           content: '',
           created_at: new Date().toISOString(),
           pending: true,
@@ -64,6 +65,7 @@ export default function useChat() {
                   if (message.id === localAssistantId) {
                     return {
                       ...message,
+                      speech_language: message.speech_language || language,
                       message_type:
                         data.type === 'clarification' ? 'clarification' : 'answer',
                       sources: responseSources,
@@ -87,6 +89,7 @@ export default function useChat() {
                   message.id === localAssistantId
                     ? {
                         ...data.message,
+                        speech_language: message.speech_language || language,
                         sources: message.sources || data.sources || [],
                       }
                     : message,
@@ -138,6 +141,8 @@ export default function useChat() {
       setMessages(
         result.items.map((message) => ({
           ...message,
+          speech_language:
+            /[\u0600-\u06ff]/u.test(message.content) ? 'ur' : undefined,
           sources: Array.isArray(message.sources) ? message.sources : [],
         })),
       );

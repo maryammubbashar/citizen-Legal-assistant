@@ -11,14 +11,17 @@ import {
   Menu,
   MessageSquareText,
   Mic,
+  Pause,
+  Play,
   Send,
   ShieldCheck,
-  Volume2,
+  Square,
   X,
 } from 'lucide-react';
 import useChat from '../hooks/useChat';
 import useConversations from '../hooks/useConversations';
 import useLegalCategories from '../hooks/useLegalCategories';
+import useSpeech from '../hooks/useSpeech';
 import { overrideConversationCategory, sendFeedback as postFeedback } from '../services/api';
 import { getCitationSelection, getSourcesMessage } from '../utils/messageSources';
 
@@ -479,6 +482,8 @@ export default function ConsultationPage({
   isKiosk = false,
 }) {
   const chat = useChat();
+  const speech = useSpeech();
+  const { stop: stopSpeech } = speech;
   const conversationState = useConversations({ enabled: consentAccepted });
   const { sendMessage: sendChatMessage } = chat;
   const { refresh: refreshConversations } = conversationState;
@@ -509,6 +514,7 @@ export default function ConsultationPage({
     error: categoriesError,
     retry: retryCategories,
   } = useLegalCategories(categoryLanguage);
+  const speechLanguage = languageCodes[preferences.language] || 'en';
   const [categorySaving, setCategorySaving] = useState(false);
   const [categoryOverrideError, setCategoryOverrideError] = useState('');
   const [seconds, setSeconds] = useState(0);
@@ -577,6 +583,7 @@ export default function ConsultationPage({
     async (value) => {
       const trimmed = value.trim();
       if (!trimmed || !consentAccepted) return false;
+      stopSpeech();
       setCurrentQuestion(trimmed);
       setToast('');
       setSidebarOpen(false);
@@ -584,12 +591,12 @@ export default function ConsultationPage({
       setHighlightedSourceId('');
       const sent = await sendChatMessage({
         content: trimmed,
-        language: languageCodes[preferences.language] || 'en',
+        language: speechLanguage,
       });
       if (sent) await refreshConversations();
       return sent;
     },
-    [consentAccepted, preferences.language, refreshConversations, sendChatMessage],
+    [consentAccepted, refreshConversations, sendChatMessage, speechLanguage, stopSpeech],
   );
 
   useEffect(() => {
@@ -658,19 +665,23 @@ export default function ConsultationPage({
     }
   }
 
-  function playAnswer(content) {
-    if (!('speechSynthesis' in window)) {
-      setToast('Read-aloud is not supported in this browser.');
-      return;
+  function toggleAnswerSpeech(message) {
+    if (speech.playback.messageId !== message.id) {
+      const language = /[؀-ۿ]/u.test(message.content)
+        ? 'ur'
+        : message.speech_language || speechLanguage;
+      speech.start(message.id, message.content, language);
+    } else if (speech.playback.status === 'paused') {
+      speech.resume();
+    } else if (speech.playback.status === 'speaking') {
+      speech.pause();
+    } else {
+      speech.start(
+        message.id,
+        message.content,
+        message.speech_language || speechLanguage,
+      );
     }
-    window.speechSynthesis.cancel();
-    const speech = new SpeechSynthesisUtterance(content);
-    speech.lang = languageCodes[preferences.language] || 'en';
-    speech.onerror = () => setToast('The response could not be read aloud.');
-    window.speechSynthesis.speak(speech);
-    setToast('Reading the response aloud.');
-    setVoiceState('speaking');
-    speech.onend = () => setVoiceState('');
   }
 
   async function submitFeedback({ rating, comment }) {
@@ -695,6 +706,7 @@ export default function ConsultationPage({
   }
 
   async function selectConversation(conversation) {
+    stopSpeech();
     setSelectedSourcesMessageId(null);
     setHighlightedSourceId('');
     const loaded = await chat.loadConversation(conversation.id);
@@ -759,9 +771,18 @@ export default function ConsultationPage({
     >
       <Header
         isKiosk={isKiosk}
-        onNewConsultation={onNewConsultation}
-        onKiosk={onKiosk}
-        onHome={onHome}
+        onNewConsultation={() => {
+          stopSpeech();
+          onNewConsultation();
+        }}
+        onKiosk={() => {
+          stopSpeech();
+          onKiosk();
+        }}
+        onHome={() => {
+          stopSpeech();
+          onHome();
+        }}
         onLegalAid={() => setDrawer('legalAid')}
         onAccessibility={() => setDrawer('accessibility')}
         textScale={textScale}
@@ -795,7 +816,14 @@ export default function ConsultationPage({
       <div className={`conversation-layout${isKiosk ? ' is-kiosk' : ''}`}>
         {!isKiosk && (
           <aside className={`conversation-sidebar${sidebarOpen ? ' is-open' : ''}`}>
-            <button type="button" className="conversation-new-question" onClick={onNewConsultation}>
+            <button
+              type="button"
+              className="conversation-new-question"
+              onClick={() => {
+                stopSpeech();
+                onNewConsultation();
+              }}
+            >
               <MessageSquareText size={18} /> New question
             </button>
             <h2>This session</h2>
@@ -883,7 +911,7 @@ export default function ConsultationPage({
                     <AnswerContent
                       content={message.content || (message.pending ? 'Preparing a response…' : '')}
                       sources={message.sources || []}
-                      language={languageCodes[preferences.language] || 'en'}
+                      language={message.speech_language || speechLanguage}
                       onCitationClick={(sourceId) => {
                         const selection = getCitationSelection(message, sourceId);
                         if (!selection) return;
@@ -899,9 +927,47 @@ export default function ConsultationPage({
                 {message.role === 'assistant' && message.id && !message.pending && (
                   <>
                     <div className="answer-actions">
-                      <button type="button" onClick={() => playAnswer(message.content)}>
-                        <Volume2 size={16} /> Listen
-                      </button>
+                      {speech.playback.messageId === message.id ? (
+                        <>
+                          {speech.playback.status === 'paused' ? (
+                            <button
+                              type="button"
+                              aria-label="Resume reading answer"
+                              onClick={() => speech.resume()}
+                            >
+                              <Play size={17} aria-hidden="true" /> Resume
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              aria-label="Pause reading answer"
+                              onClick={() => speech.pause()}
+                            >
+                              <Pause size={17} aria-hidden="true" /> Pause
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            aria-label="Stop reading answer"
+                            onClick={() => speech.stop()}
+                          >
+                            <Square size={16} aria-hidden="true" /> Stop
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          aria-label="Listen to answer"
+                          onClick={() => toggleAnswerSpeech(message)}
+                        >
+                          <Play size={17} aria-hidden="true" /> Listen
+                        </button>
+                      )}
+                      {speech.playback.noticeMessageId === message.id && (
+                        <span className="speech-notice" role="status">
+                          {speech.playback.notice}
+                        </span>
+                      )}
                       <button type="button" onClick={() => void copyMessage(message.content)}>
                         <Copy size={15} /> Copy
                       </button>
@@ -950,11 +1016,6 @@ export default function ConsultationPage({
             {voiceState === 'error' && (
               <div className="voice-error" role="status">
                 {toast}
-              </div>
-            )}
-            {voiceState === 'speaking' && (
-              <div className="voice-state">
-                <Volume2 size={15} /> Reading the response aloud…
               </div>
             )}
           </div>
